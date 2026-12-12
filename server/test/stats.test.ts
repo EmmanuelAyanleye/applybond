@@ -175,3 +175,22 @@ describe('spam log', () => {
     expect(await errorOf(await fetch(`${s.base}/api/spam-log?${query}`))).toEqual({ status: 400, code: 'bad_request', message })
   })
 })
+
+describe('what the public log shows', () => {
+  it('has exactly the documented fields on every entry, and nothing about the applicant', async () => {
+    const { c, job } = await jobWith('5', 'Shape check')
+    const a = await heldApp(job.id)
+    await decide(c, a.application.id, 'spam')
+    const entry = (await log(`?jobId=${job.id}`)).entries[0]!
+    expect(Object.keys(entry).sort()).toEqual(['amount', 'company', 'currency', 'flaggedAt', 'forwardTxHash', 'id', 'jobId', 'jobTitle', 'paymentHash'].sort())
+  })
+
+  it('times a refund that came back through closing the job', async () => {
+    const { c, job } = await jobWith('5', 'Closed with a stake')
+    const a = await heldApp(job.id)
+    await c.post(`/api/jobs/${job.id}/close`)
+    const row = s.db.prepare('SELECT status, refund_ms FROM applications WHERE id = ?').get(a.application.id) as { status: string; refund_ms: number | null }
+    expect(row.status).toBe('closed')
+    expect(row.refund_ms).not.toBeNull()
+  })
+})
