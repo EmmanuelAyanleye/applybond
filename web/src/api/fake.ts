@@ -231,7 +231,9 @@ function save() {
   }
 }
 
-const wait = () => new Promise((r) => setTimeout(r, 250 + Math.random() * 350))
+// Feels like a network in the browser; instant under the test runner.
+const wait = () =>
+  import.meta.env?.MODE === 'test' ? Promise.resolve() : new Promise((r) => setTimeout(r, 250 + Math.random() * 350))
 
 // Plays the part of the real watchers: unpaid invoices lapse, and holds nobody decided on in time are refunded.
 function tick() {
