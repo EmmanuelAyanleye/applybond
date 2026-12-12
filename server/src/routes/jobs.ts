@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { Router } from 'express'
+import { withLock } from '../applications.ts'
 import type { Deps } from '../app.ts'
 import { requireEmployer } from '../auth/session.ts'
 import { HttpError } from '../errors.ts'
@@ -88,7 +89,8 @@ export function jobRoutes({ db, config, fiber }: Deps) {
   })
 
   // Every held stake is released before the job closes. If the node fails part-way, the ones already released
-  // are recorded, the job stays open, and closing again picks up the rest.
+  // are recorded, the job stays open, and closing again picks up the rest. An invoice still unpaid at that point
+  // is refunded by the watchers if it's paid later.
   router.post('/jobs/:jobId/close', signedIn, async (req, res) => {
     const job = ownedJob(db, req.params.jobId, res.locals.employer.id)
     if (job.status !== 'open') throw conflict('This job is already closed.')
@@ -101,8 +103,13 @@ export function jobRoutes({ db, config, fiber }: Deps) {
     )
     let refunded = 0
     for (const app of held) {
-      await fiber.cancelInvoice(app.payment_hash)
-      refunded += Number(refund.run(Date.now(), app.id).changes)
+      // Same lock as decisions and withdrawals, so a stake is never told two things at once.
+      refunded += await withLock(app.id, async () => {
+        const still = db.prepare("SELECT 1 FROM applications WHERE id = ? AND status = 'held'").get(app.id)
+        if (!still) return 0
+        await fiber.cancelInvoice(app.payment_hash)
+        return Number(refund.run(Date.now(), app.id).changes)
+      })
     }
     const now = Date.now()
     db.prepare("UPDATE jobs SET status = 'closed', closed_at = ?, updated_at = ? WHERE id = ? AND status = 'open'").run(now, now, job.id)

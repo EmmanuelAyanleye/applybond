@@ -3,8 +3,10 @@ import type { Config } from './config.ts'
 import type { Db } from './db/index.ts'
 import { requireCsrf } from './auth/csrf.ts'
 import { errorHandler, unknownRoute } from './errors.ts'
-import type { FiberClient } from './fiber.ts'
+import type { FiberClient, fakeFiber } from './fiber.ts'
+import { applicationRoutes } from './routes/applications.ts'
 import { authRoutes } from './routes/auth.ts'
+import { devRoutes } from './routes/dev.ts'
 import { employerRoutes, logoUploadRoute } from './routes/employer.ts'
 import { healthRoutes } from './routes/health.ts'
 import { jobRoutes } from './routes/jobs.ts'
@@ -27,7 +29,10 @@ export function createApp(deps: Deps) {
   api.use(securityHeaders, noStore, cors(deps.config), ...rateLimits(deps.config), requireJson, requireCsrf(deps.config))
   api.use(logoUploadRoute(deps))
   api.use(express.json({ limit: BODY_LIMIT, strict: true }))
-  api.use(healthRoutes(deps), authRoutes(deps), employerRoutes(deps), jobRoutes(deps))
+  api.use(healthRoutes(deps), authRoutes(deps), employerRoutes(deps), jobRoutes(deps), applicationRoutes(deps))
+  if (deps.config.NODE_ENV !== 'production' && 'pay' in deps.fiber) {
+    api.use(devRoutes(deps as Deps & { fiber: ReturnType<typeof fakeFiber> }))
+  }
   api.use(unknownRoute)
 
   app.use('/api', api)

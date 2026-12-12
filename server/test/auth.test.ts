@@ -266,7 +266,7 @@ describe('sign-up limit', () => {
 
 describe('production cookies', () => {
   it('uses __Host- names with Secure', async () => {
-    const prod = await startServer({ NODE_ENV: 'production', WEB_ORIGIN: 'https://applybond.example' })
+    const prod = await startServer({ NODE_ENV: 'production', WEB_ORIGIN: 'https://applybond.example', SECRET_KEY: 'b'.repeat(64) })
     const res = await fetch(`${prod.base}/api/auth/csrf`)
     const line = res.headers.getSetCookie()[0]!
     expect(line).toMatch(/^__Host-ab_csrf=/)

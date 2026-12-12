@@ -16,6 +16,7 @@ export async function startServer(env: Record<string, string> = {}, fiber: Fiber
     RATE_LIMIT_PER_MINUTE: '10000',
     WRITE_LIMIT_PER_MINUTE: '10000',
     SIGNUP_LIMIT_PER_HOUR: '10000',
+    APPLY_LIMIT_PER_HOUR: '10000',
     ...env,
   })
   const db = openDb(':memory:')

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../src/config.ts'
 
+const KEY = 'a'.repeat(64)
+
 describe('settings', () => {
   it('has safe defaults for development', () => {
     const c = loadConfig({})
@@ -17,8 +19,8 @@ describe('settings', () => {
 
   it('needs an https origin in production', () => {
     expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/WEB_ORIGIN: is required in production/)
-    expect(() => loadConfig({ NODE_ENV: 'production', WEB_ORIGIN: 'http://applybond.example' })).toThrow(/must use https/)
-    expect(loadConfig({ NODE_ENV: 'production', WEB_ORIGIN: 'https://applybond.example' }).WEB_ORIGINS).toEqual([
+    expect(() => loadConfig({ NODE_ENV: 'production', WEB_ORIGIN: 'http://applybond.example', SECRET_KEY: KEY })).toThrow(/must use https/)
+    expect(loadConfig({ NODE_ENV: 'production', WEB_ORIGIN: 'https://applybond.example', SECRET_KEY: KEY }).WEB_ORIGINS).toEqual([
       'https://applybond.example',
     ])
   })
@@ -42,6 +44,33 @@ describe('settings', () => {
     expect(message).toMatch(/FIBER_NETWORK/)
     expect(message).toMatch(/NODE_ENV/)
     expect(message).not.toContain('secret-value-123')
+  })
+
+  it('needs a real secret key in production, and refuses the Fiber stand-in there', () => {
+    const prod = { NODE_ENV: 'production', WEB_ORIGIN: 'https://applybond.example' }
+    expect(() => loadConfig(prod)).toThrow(/SECRET_KEY: is required in production/)
+    expect(() => loadConfig({ ...prod, SECRET_KEY: 'too-short' })).toThrow(/SECRET_KEY: must be 32 bytes/)
+    expect(() => loadConfig({ ...prod, SECRET_KEY: KEY, FIBER_MODE: 'fake' })).toThrow(/FIBER_MODE: cannot be fake in production/)
+    const ok = loadConfig({ ...prod, SECRET_KEY: KEY })
+    expect(ok.FIBER_MODE).toBe('off')
+    expect(ok.SECRET_KEY).toEqual(Buffer.from(KEY, 'hex'))
+    expect(loadConfig({ ...prod, SECRET_KEY: Buffer.alloc(32, 7).toString('base64url') }).SECRET_KEY).toEqual(Buffer.alloc(32, 7))
+  })
+
+  it('uses the Fiber stand-in and a fixed key outside production', () => {
+    const dev = loadConfig({})
+    expect(dev.FIBER_MODE).toBe('fake')
+    expect(dev.SECRET_KEY).toHaveLength(32)
+  })
+
+  it('never prints the secret key', () => {
+    let message = ''
+    try {
+      loadConfig({ NODE_ENV: 'production', SECRET_KEY: 'my-secret-key-value' })
+    } catch (err) {
+      message = (err as Error).message
+    }
+    expect(message).not.toContain('my-secret-key-value')
   })
 
   it('refuses out-of-range numbers', () => {

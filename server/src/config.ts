@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 
 // An origin is scheme + host (+ port), nothing after it: that's what browsers send in the Origin header.
@@ -22,6 +23,11 @@ const schema = z
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(300),
     WRITE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(30),
     SIGNUP_LIMIT_PER_HOUR: z.coerce.number().int().min(1).default(10),
+    APPLY_LIMIT_PER_HOUR: z.coerce.number().int().min(1).default(20),
+    // off: no node, nothing that moves a stake can run. fake: an in-memory stand-in for development and tests.
+    FIBER_MODE: z.enum(['off', 'fake']).optional(),
+    // 32 random bytes as hex or base64url. Encrypts the hold-invoice secrets.
+    SECRET_KEY: z.string().optional(),
   })
   .transform((env, ctx) => {
     const raw = env.WEB_ORIGIN ?? (env.NODE_ENV === 'production' ? '' : 'http://localhost:5173')
@@ -37,9 +43,23 @@ const schema = z
       else if (env.NODE_ENV === 'production' && !o.startsWith('https://'))
         ctx.addIssue({ code: 'custom', path: ['WEB_ORIGIN'], message: 'must use https in production' })
     }
-    const { WEB_ORIGIN: _drop, ...rest } = env
-    return { ...rest, WEB_ORIGINS: origins }
+    const production = env.NODE_ENV === 'production'
+    const fiberMode = env.FIBER_MODE ?? (production ? 'off' : 'fake')
+    if (production && fiberMode === 'fake') ctx.addIssue({ code: 'custom', path: ['FIBER_MODE'], message: 'cannot be fake in production' })
+    let secretKey = env.SECRET_KEY ? keyBytes(env.SECRET_KEY) : null
+    if (env.SECRET_KEY && !secretKey) ctx.addIssue({ code: 'custom', path: ['SECRET_KEY'], message: 'must be 32 bytes, as 64 hex characters or 43 base64url characters' })
+    if (!env.SECRET_KEY && production) ctx.addIssue({ code: 'custom', path: ['SECRET_KEY'], message: 'is required in production' })
+    // Outside production a fixed key keeps local data readable across restarts. It protects nothing.
+    secretKey ??= createHash('sha256').update('applybond development key, never for production').digest()
+    const { WEB_ORIGIN: _o, SECRET_KEY: _k, FIBER_MODE: _f, ...rest } = env
+    return { ...rest, WEB_ORIGINS: origins, FIBER_MODE: fiberMode, SECRET_KEY: secretKey }
   })
+
+function keyBytes(value: string) {
+  const v = value.trim()
+  const bytes = /^[0-9a-f]{64}$/i.test(v) ? Buffer.from(v, 'hex') : /^[\w-]{43}$/.test(v) ? Buffer.from(v, 'base64url') : null
+  return bytes?.length === 32 ? bytes : null
+}
 
 export type Config = z.output<typeof schema>
 
