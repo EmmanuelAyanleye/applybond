@@ -24,16 +24,15 @@ function FieldShell({ id, label, hint, error, required, optional, children }: Fi
         {optional && !required && <span className="text-muted"> (optional)</span>}
       </label>
       {children}
-      {error ? (
+      {error && (
         <p id={`${id}-error`} className="text-caption font-medium text-spam-ink">
           {error}
         </p>
-      ) : (
-        hint && (
-          <p id={`${id}-hint`} className="text-caption text-muted">
-            {hint}
-          </p>
-        )
+      )}
+      {hint && (
+        <p id={`${id}-hint`} className="text-caption text-muted">
+          {hint}
+        </p>
       )}
     </div>
   )
@@ -41,10 +40,9 @@ function FieldShell({ id, label, hint, error, required, optional, children }: Fi
 
 type Common = { label: string; hint?: string; error?: string; optional?: boolean }
 
+// The error is read first, then the hint, so a screen reader hears what's wrong and what's expected.
 function describedBy(id: string, hint?: string, error?: string) {
-  if (error) return `${id}-error`
-  if (hint) return `${id}-hint`
-  return undefined
+  return [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(' ') || undefined
 }
 
 export function Input({ label, hint, error, className, id, required, optional, ...rest }: Common & InputHTMLAttributes<HTMLInputElement>) {

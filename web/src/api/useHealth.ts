@@ -10,9 +10,11 @@ let current: NodeHealth = { status: 'checking', network: 'testnet' }
 const listeners = new Set<(h: NodeHealth) => void>()
 let timer: ReturnType<typeof setTimeout> | null = null
 let latest = 0
+let inFlight = false
 
 async function poll() {
   const run = ++latest
+  inFlight = true
   let next: NodeHealth
   try {
     const h = await api.health()
@@ -22,6 +24,7 @@ async function poll() {
   }
   // A slower, older check must not overwrite a newer one.
   if (run !== latest) return
+  inFlight = false
   current = next
   listeners.forEach((l) => l(current))
   timer = listeners.size ? setTimeout(poll, POLL_MS) : null
@@ -36,7 +39,8 @@ export function useHealth() {
   const [health, setHealth] = useState(current)
   useEffect(() => {
     listeners.add(setHealth)
-    if (!timer) void poll()
+    // Components that mount together share the check already on its way.
+    if (!timer && !inFlight) void poll()
     return () => {
       listeners.delete(setHealth)
       if (!listeners.size && timer) {

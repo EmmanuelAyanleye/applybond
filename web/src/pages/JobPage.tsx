@@ -19,7 +19,7 @@ export function JobPage() {
   if (error instanceof ApiError && error.code === 'not_found') return <NotFound />
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 py-12 sm:px-6 lg:py-16">
+    <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 py-12 wrap-anywhere sm:px-6 lg:py-16">
       <Link to="/jobs" className="mono-label self-start text-muted transition hover:text-brand-ink">
         ← All jobs
       </Link>
@@ -75,7 +75,7 @@ export function JobPage() {
               <ol className="relative flex flex-col gap-6 border-l border-line pl-8">
                 <Step
                   title={`${formatMoney(job.stake)} locked when you apply`}
-                  body="It leaves your wallet but sits in a Fiber hold invoice. Nobody can spend it."
+                  body="It leaves your wallet but sits in a Fiber hold invoice. It can only be claimed if the employer marks your application as spam, and then it goes to charity."
                   call="new_invoice"
                 />
                 <Step

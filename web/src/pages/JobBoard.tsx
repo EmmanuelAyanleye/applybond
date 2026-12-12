@@ -422,6 +422,7 @@ function ScrollPanel({ className, children }: { className?: string; children: Re
 // Slide-up panel for phones and tablets. The native dialog gives focus trapping and Escape for free.
 function FilterPanel({ open, onClose, results, children }: { open: boolean; onClose: () => void; results: number; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const pressedBackdrop = useRef(false)
 
   useEffect(() => {
     const dialog = ref.current
@@ -446,7 +447,14 @@ function FilterPanel({ open, onClose, results, children }: { open: boolean; onCl
       ref={ref}
       aria-label="Filters"
       onClose={() => open && onClose()}
-      onClick={(e) => e.target === ref.current && ref.current?.close()}
+      // Close only when the press both starts and ends on the backdrop, not when a drag ends outside.
+      onMouseDown={(e) => {
+        pressedBackdrop.current = e.target === ref.current
+      }}
+      onClick={(e) => {
+        if (pressedBackdrop.current && e.target === ref.current) ref.current?.close()
+        pressedBackdrop.current = false
+      }}
       className={cn(
         'mt-auto mb-0 h-[85dvh] max-h-none w-full max-w-none rounded-t-lg border border-b-0 border-line bg-surface p-0 text-ink backdrop:bg-black/70 backdrop:backdrop-blur-sm sm:mx-auto sm:max-w-lg',
         open && 'animate-fade-up',
