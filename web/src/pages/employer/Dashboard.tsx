@@ -67,10 +67,10 @@ export function Dashboard() {
     setBusy(true)
     setCloseError(null)
     try {
-      const { refunded } = await api.closeJob(closing.id)
-      setNotice(
-        `${closing.title} is closed. ${refunded === 0 ? 'No stakes were held.' : `${refunded} ${refunded === 1 ? 'stake was' : 'stakes were'} refunded.`}`,
-      )
+      const { refunded, pending = 0 } = await api.closeJob(closing.id)
+      const returned = refunded === 0 && !pending ? 'No stakes were held.' : `${refunded} ${refunded === 1 ? 'stake was' : 'stakes were'} refunded.`
+      const later = pending ? ` ${pending} more ${pending === 1 ? 'is' : 'are'} on the way back as soon as the Fiber node answers.` : ''
+      setNotice(`${closing.title} is closed. ${returned}${later}`)
       setClosing(null)
       reload()
     } catch (err) {

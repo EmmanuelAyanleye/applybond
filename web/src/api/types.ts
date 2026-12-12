@@ -189,7 +189,8 @@ export type ApiClient = {
   createJob(input: CreateJobInput): Promise<Job>
   // Stake, review window and contact rule can't change once anyone has paid to apply.
   updateJob(jobId: string, input: CreateJobInput): Promise<Job>
-  closeJob(jobId: string): Promise<{ job: Job; refunded: number }>
+  // pending: held stakes not returned yet because the Fiber node didn't answer; the server returns them shortly.
+  closeJob(jobId: string): Promise<{ job: Job; refunded: number; pending?: number }>
 
   apply(jobId: string, input: ApplyInput): Promise<ApplyResult>
   getApplication(applicationId: string, trackingToken: string): Promise<Application>
