@@ -1,0 +1,122 @@
+export type Currency = 'CKB' | 'SUSD'
+
+// Amounts travel as strings so nothing gets rounded on the way.
+export type Money = { amount: string; currency: Currency }
+
+export type JobStatus = 'open' | 'closed'
+
+export type Job = {
+  id: string
+  title: string
+  company: string
+  description: string
+  location: string
+  stake: Money
+  reviewWindowHours: number
+  status: JobStatus
+  responseRate: number | null
+  applications: number
+  createdAt: string
+}
+
+export type ApplicationStatus =
+  | 'awaiting_stake'
+  | 'held'
+  | 'accepted'
+  | 'rejected'
+  | 'withdrawn'
+  | 'closed'
+  | 'expired'
+  | 'spam'
+  | 'abandoned'
+
+export type StakeState = 'unpaid' | 'held' | 'refunded' | 'settled'
+
+export type Application = {
+  id: string
+  jobId: string
+  jobTitle: string
+  company: string
+  name: string
+  contact: string
+  cvUrl: string
+  note: string
+  status: ApplicationStatus
+  stake: Money & { state: StakeState; paymentHash: string }
+  reviewDeadline: string | null
+  decisionReason: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type Invoice = { invoice: string; paymentHash: string; expiresAt: string }
+
+export type ApplyResult = { application: Application; invoice: Invoice; trackingToken: string }
+
+export type Employer = { id: string; name: string; email: string; company: string }
+
+export type Health = {
+  ok: boolean
+  fiber: { connected: boolean; nodeId: string | null; network: 'testnet' | 'mainnet' }
+  version: string
+}
+
+export type Stats = {
+  stakesHeld: { count: number; amount: string; currency: Currency }
+  refunded: { count: number; amount: string }
+  settledToCharity: { count: number; amount: string }
+  medianRefundSeconds: number | null
+  updatedAt: string
+}
+
+export type SpamLogEntry = {
+  id: string
+  jobId: string
+  applicationId: string
+  amount: string
+  currency: Currency
+  paymentHash: string
+  flaggedAt: string
+  forwardedToCharity: boolean
+}
+
+export type SignupInput = { name: string; email: string; password: string; company: string }
+export type LoginInput = { email: string; password: string }
+
+export type CreateJobInput = {
+  title: string
+  company: string
+  description: string
+  location: string
+  stake: Money
+  reviewWindowHours: number
+}
+
+export type ApplyInput = { name: string; contact: string; cvUrl: string; note: string }
+
+export type Decision = 'accept' | 'reject' | 'spam'
+
+export type ApiClient = {
+  health(): Promise<Health>
+
+  signup(input: SignupInput): Promise<Employer>
+  login(input: LoginInput): Promise<Employer>
+  logout(): Promise<void>
+  me(): Promise<Employer | null>
+
+  listJobs(): Promise<Job[]>
+  getJob(jobId: string): Promise<Job>
+  myJobs(): Promise<Job[]>
+  createJob(input: CreateJobInput): Promise<Job>
+  closeJob(jobId: string): Promise<{ job: Job; refunded: number }>
+
+  apply(jobId: string, input: ApplyInput): Promise<ApplyResult>
+  getApplication(applicationId: string, trackingToken: string): Promise<Application>
+  withdraw(applicationId: string, trackingToken: string): Promise<Application>
+
+  listApplications(jobId: string, status?: ApplicationStatus): Promise<Application[]>
+  decide(applicationId: string, decision: Decision, reason?: string): Promise<Application>
+
+  stats(): Promise<Stats>
+  spamLog(): Promise<SpamLogEntry[]>
+}

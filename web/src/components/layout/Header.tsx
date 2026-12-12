@@ -1,8 +1,10 @@
 import { useEffect, useId, useState } from 'react'
 import { Link, NavLink } from 'react-router'
+import { useHealth } from '../../api/useHealth'
 import { cn } from '../../lib/cn'
 import { ButtonLink } from '../ui/Button'
 import { Logo } from '../ui/Logo'
+import { NodeStatus } from '../ui/NodeStatus'
 
 const links = [
   { to: '/#how-it-works', label: 'How it works' },
@@ -18,6 +20,15 @@ const pill = ({ isActive }: { isActive: boolean }) =>
 
 export function Header() {
   const [open, setOpen] = useState(false)
+  const health = useHealth()
+  const status =
+    health.status === 'checking' ? null : (
+      <NodeStatus
+        connected={health.status === 'up'}
+        network={health.network}
+        downLabel={health.status === 'api_down' ? 'Offline' : 'Fiber node down'}
+      />
+    )
   const menuId = useId()
 
   useEffect(() => {
@@ -54,6 +65,7 @@ export function Header() {
         </nav>
 
         <div className="flex items-center gap-2">
+          {status && <span className="mr-2 hidden xl:block">{status}</span>}
           <span className="hidden sm:contents">
             <ButtonLink to="/login" variant="secondary" size="sm">
               Log in
@@ -87,6 +99,7 @@ export function Header() {
 
       <div id={menuId} hidden={!open} className="border-t border-line bg-canvas/95 backdrop-blur-md lg:hidden">
         <nav aria-label="Mobile" className="mx-auto flex max-w-7xl flex-col gap-1 px-4 py-4 sm:px-6">
+          {status && <div className="mb-2 flex">{status}</div>}
           {links.map((l) => (
             <NavLink
               key={l.to}

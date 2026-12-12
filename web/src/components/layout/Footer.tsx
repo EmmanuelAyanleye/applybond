@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { apiMode } from '../../api'
 import { Logo } from '../ui/Logo'
 
 const facts = [
@@ -50,7 +51,14 @@ export function Footer() {
 
       <div className="mx-auto flex max-w-7xl flex-col gap-2 border-t border-line px-4 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <span className="text-caption text-muted">© 2026 ApplyBond. Built for the Fiber Network hackathon.</span>
-        <span className="mono-label text-held-ink">Testnet only · test tokens have no real value</span>
+        <span className="flex flex-wrap items-center gap-3">
+          {apiMode === 'fake' && (
+            <span className="mono-label rounded-full border border-line-chain/40 bg-chain-subtle px-2.5 py-1 text-chain">
+              Demo data
+            </span>
+          )}
+          <span className="mono-label text-held-ink">Testnet only · test tokens have no real value</span>
+        </span>
       </div>
 
     </footer>
