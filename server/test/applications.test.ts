@@ -82,6 +82,7 @@ describe('applying', () => {
     ['no Telegram on a Telegram job', { contactRequired: 'telegram' }, {}, 'This employer needs your Telegram handle.'],
     ['a Telegram handle starting with a digit', { contactRequired: 'telegram' }, { telegram: '1ada_dev' }, 'That Telegram handle looks wrong.'],
     ['a bad email', {}, { email: 'not-an-email' }, 'That email address looks wrong.'],
+    ['an email that would prefill a mailto: subject', {}, { email: 'zed@b.co?subject=URGENT&body=wire-money' }, 'That email address looks wrong.'],
     ['a javascript: CV link', {}, { cvUrl: 'javascript:alert(1)' }, 'The CV link must be a web address starting with http:// or https://'],
     ['a host without a dot', {}, { cvUrl: 'http://localhost/cv' }, 'The CV link must be a web address starting with http:// or https://'],
     ['a blank note', {}, { note: '   ' }, 'Tell the employer why you want this role.'],
@@ -304,13 +305,40 @@ describe('watchers', () => {
     expect(view.job.responseRate).toBe(0)
   })
 
-  it('returns a stake paid after its job closed', async () => {
+  it('cancels open invoices when the job closes, so a late payment is never held', async () => {
     const { c, job } = await employerWithJob()
     const a = await apply(job.id)
-    await c.post(`/api/jobs/${job.id}/close`)
+    expect(await (await c.post(`/api/jobs/${job.id}/close`)).json()).toMatchObject({ refunded: 0 })
+    expect(fiber.invoices.get(a.invoice.paymentHash)?.status).toBe('cancelled')
     fiber.pay(a.invoice.paymentHash)
+    expect(await tracked(a)).toMatchObject({ status: 'abandoned', stake: { state: 'unpaid' } })
+  })
+
+  it('records a stake paid just before the job closed as refunded', async () => {
+    const { c, job } = await employerWithJob()
+    const a = await apply(job.id)
+    fiber.pay(a.invoice.paymentHash)
+    await c.post(`/api/jobs/${job.id}/close`)
     expect(await tracked(a)).toMatchObject({ status: 'closed', stake: { state: 'refunded' } })
     expect(fiber.invoices.get(a.invoice.paymentHash)?.status).toBe('cancelled')
+  })
+
+  it('returns a stake paid for a job that closed while the invoice was being made', async () => {
+    const { job } = await employerWithJob()
+    const a = await apply(job.id)
+    s.db.prepare("UPDATE jobs SET status = 'closed' WHERE id = ?").run(job.id)
+    fiber.pay(a.invoice.paymentHash)
+    expect(await tracked(a)).toMatchObject({ status: 'closed', stake: { state: 'refunded' } })
+  })
+
+  it('keeps the window the applicant saw, even if the job changes before they pay', async () => {
+    const { job } = await employerWithJob({ reviewWindowHours: 72 })
+    const a = await apply(job.id)
+    s.db.prepare('UPDATE jobs SET review_window_hours = 24 WHERE id = ?').run(job.id)
+    const before = Date.now()
+    fiber.pay(a.invoice.paymentHash)
+    const held = await tracked(a)
+    expect(Date.parse(held.reviewDeadline!) - before).toBeGreaterThanOrEqual(72 * 3_600_000 - 1000)
   })
 
   it('leaves things alone while Fiber is down, and catches up after', async () => {

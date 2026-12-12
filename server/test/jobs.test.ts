@@ -181,15 +181,20 @@ describe('editing', () => {
       expect(await errorOf(await c.patch(`/api/jobs/${job.id}`, body({ title: 'Renamed', ...change })))).toEqual({
         status: 409,
         code: 'invalid_state',
-        message: 'The stake, review window and contact details are locked once people have applied.',
+        message: 'The stake, review window and contact details are locked once people have applied or are paying.',
       })
     }
   })
 
-  it('does not count an unpaid application as applying', async () => {
+  it('locks the terms while someone holds an open invoice, and frees them once it expires', async () => {
     const { c } = await employer()
     const job = await posted(c)
-    application(job.id, 'awaiting_stake', 'unpaid')
+    const hash = application(job.id, 'awaiting_stake', 'unpaid')
+    const view = async () => ((await (await c.get(`/api/jobs/${job.id}`)).json()) as { job: { termsLocked: boolean } }).job
+    expect((await view()).termsLocked).toBe(true)
+    expect(await errorOf(await c.patch(`/api/jobs/${job.id}`, body({ reviewWindowHours: 24 })))).toMatchObject({ status: 409, code: 'invalid_state' })
+    s.db.prepare('UPDATE applications SET invoice_expires_at = 0 WHERE payment_hash = ?').run(hash)
+    expect((await view()).termsLocked).toBe(false)
     expect((await c.patch(`/api/jobs/${job.id}`, body({ stake: { amount: '2', currency: 'CKB' } }))).status).toBe(200)
   })
 

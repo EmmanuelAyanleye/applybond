@@ -57,6 +57,7 @@ type JobRow = {
   logo_type: string | null
   logo_version: number
   paid: number
+  open_invoices: number
   finished: number
   answered: number
 }
@@ -65,7 +66,9 @@ type JobRow = {
 // say nothing about the employer, so they're left out of the response rate.
 const SELECT = `
   SELECT j.*, e.logo_type, e.logo_version,
-    COALESCE(a.paid, 0) AS paid, COALESCE(a.finished, 0) AS finished, COALESCE(a.answered, 0) AS answered
+    COALESCE(a.paid, 0) AS paid, COALESCE(a.finished, 0) AS finished, COALESCE(a.answered, 0) AS answered,
+    (SELECT count(*) FROM applications o WHERE o.job_id = j.id AND o.status = 'awaiting_stake'
+      AND o.invoice_expires_at > CAST(unixepoch('subsec') * 1000 AS INTEGER)) AS open_invoices
   FROM jobs j
   JOIN employers e ON e.id = j.owner_id
   LEFT JOIN (
@@ -92,6 +95,8 @@ export function publicJob(row: JobRow) {
     status: row.status,
     responseRate: row.finished ? row.answered / row.finished : null,
     applications: row.paid,
+    // Someone who paid, or is paying, agreed to the stake, window and contact rule, so those can't change.
+    termsLocked: row.paid + row.open_invoices > 0,
     createdAt: new Date(row.created_at).toISOString(),
     logoUrl: row.logo_type ? logoUrl(row.owner_id, row.logo_version) : null,
   }
