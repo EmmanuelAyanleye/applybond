@@ -53,7 +53,6 @@ export function jobRoutes({ db, config, fiber }: Deps) {
     res.status(201).json({ job: publicJob(jobRow(db, id)) })
   })
 
-  // Applicants agreed to the stake, window and contact rule when they paid, so those lock once anyone has.
   router.patch('/jobs/:jobId', signedIn, (req, res) => {
     const job = ownedJob(db, req.params.jobId, res.locals.employer.id)
     if (job.status !== 'open') throw conflict('Closed jobs can no longer be edited.')
@@ -63,8 +62,8 @@ export function jobRoutes({ db, config, fiber }: Deps) {
       input.stake.currency !== job.stake_currency ||
       input.reviewWindowHours !== job.review_window_hours ||
       input.contactRequired !== job.contact_required
-    if (termsChanged && job.paid > 0) {
-      throw conflict('The stake, review window and contact details are locked once people have applied.')
+    if (termsChanged && job.paid + job.open_invoices > 0) {
+      throw conflict('The stake, review window and contact details are locked once people have applied or are paying.')
     }
     db.prepare(
       `UPDATE jobs SET title = ?, company = ?, description = ?, location = ?, field = ?, type = ?, workplace = ?,
@@ -88,9 +87,9 @@ export function jobRoutes({ db, config, fiber }: Deps) {
     res.json({ job: publicJob(jobRow(db, job.id)) })
   })
 
-  // Every held stake is released before the job closes. If the node fails part-way, the ones already released
-  // are recorded, the job stays open, and closing again picks up the rest. An invoice still unpaid at that point
-  // is refunded by the watchers if it's paid later.
+  // Every held stake is released and every open invoice cancelled before the job closes. If the node fails
+  // part-way, what's done is recorded, the job stays open, and closing again picks up the rest. A payment that
+  // still lands for a closed job is refunded by the watchers.
   router.post('/jobs/:jobId/close', signedIn, async (req, res) => {
     const job = ownedJob(db, req.params.jobId, res.locals.employer.id)
     if (job.status !== 'open') throw conflict('This job is already closed.')
@@ -109,6 +108,24 @@ export function jobRoutes({ db, config, fiber }: Deps) {
         if (!still) return 0
         await fiber.cancelInvoice(app.payment_hash)
         return Number(refund.run(Date.now(), app.id).changes)
+      })
+    }
+    const open = db.prepare("SELECT id, payment_hash FROM applications WHERE job_id = ? AND status = 'awaiting_stake'").all(job.id) as {
+      id: string
+      payment_hash: string
+    }[]
+    for (const app of open) {
+      await withLock(app.id, async () => {
+        const still = db.prepare("SELECT 1 FROM applications WHERE id = ? AND status = 'awaiting_stake'").get(app.id)
+        if (!still) return
+        // Cancelling hands back a stake that was paid in the meantime, so it's recorded as refunded, not abandoned.
+        const paid = (await fiber.invoiceStatus(app.payment_hash)) === 'received'
+        await fiber.cancelInvoice(app.payment_hash)
+        db.prepare(
+          paid
+            ? "UPDATE applications SET status = 'closed', stake_state = 'refunded', updated_at = ? WHERE id = ? AND status = 'awaiting_stake'"
+            : "UPDATE applications SET status = 'abandoned', updated_at = ? WHERE id = ? AND status = 'awaiting_stake'",
+        ).run(Date.now(), app.id)
       })
     }
     const now = Date.now()

@@ -79,8 +79,8 @@ export function applicationRoutes(deps: Deps) {
     // If saving fails, the invoice must not stay payable with nothing behind it.
     const save = () => db.prepare(
       `INSERT INTO applications (id, job_id, name, email, telegram, cv_url, note, status, stake_shannons, stake_currency, stake_state,
-        payment_hash, preimage_enc, invoice, invoice_expires_at, tracking_token_hash, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'awaiting_stake', ?, ?, 'unpaid', ?, ?, ?, ?, ?, ?, ?)`,
+        window_hours, payment_hash, preimage_enc, invoice, invoice_expires_at, tracking_token_hash, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'awaiting_stake', ?, ?, 'unpaid', ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       job.id,
@@ -91,6 +91,7 @@ export function applicationRoutes(deps: Deps) {
       input.note,
       job.stake_shannons,
       job.stake_currency,
+      job.review_window_hours,
       paymentHash,
       encrypt(config.SECRET_KEY, preimage),
       invoice,

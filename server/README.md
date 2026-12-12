@@ -95,12 +95,12 @@ Every request to `/api` passes through, in order:
 | `GET /employer/jobs` | employer | Their own jobs, open and closed |
 | `POST /jobs` | employer | Posts a job (201) |
 | `PATCH /jobs/:jobId` | owner | Edits an open job |
-| `POST /jobs/:jobId/close` | owner | Refunds every held stake, then closes |
+| `POST /jobs/:jobId/close` | owner | Refunds every held stake and cancels open invoices, then closes |
 
 - Another employer's job answers `403`, and an unknown one `404`.
-- Once anyone has paid to apply, the stake, review window and contact rule are locked (`409`). Text, field, type and workplace can always change.
+- Once anyone has paid to apply, or holds an unexpired invoice, the stake, review window and contact rule are locked (`409`). Text, field, type and workplace can always change. Each application also keeps the stake and window it was made under, so its deadline never follows a later edit.
 - `applications` counts paid applications only. `responseRate` is answered ÷ finished: finished means accepted, rejected, spam or timed out, and answered leaves out the timeouts.
-- Closing cancels each held stake's hold invoice through Fiber before closing the job. If the node fails part-way, the stakes already released are recorded, the job stays open with `503 fiber_unavailable`, and closing again finishes the rest. A job with nothing held closes without Fiber.
+- Closing cancels each held stake's hold invoice through Fiber before closing the job. If the node fails part-way, the stakes already released are recorded, the job stays open with `503 fiber_unavailable`, and closing again finishes the rest. Open invoices are cancelled the same way. A job with nothing held and no open invoice closes without Fiber.
 - Stakes are decimal strings in the API (`"0.00000001"`) and whole shannons in the database, converted without floating point (`src/money.ts`).
 
 ## Applications and stakes
