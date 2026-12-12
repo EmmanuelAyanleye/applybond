@@ -678,8 +678,8 @@ export function createFakeApi(): ApiClient {
     async spamLog(query = {}) {
       await wait()
       const limit = Math.min(Math.max(Math.floor(query.limit ?? 20), 1), 50)
-      const start = query.cursor ? Number(query.cursor) : 0
-      if (!Number.isInteger(start) || start < 0) throw new ApiError('bad_request', 'That page link is no longer valid.', 400)
+      const asked = query.page ?? 1
+      if (!Number.isInteger(asked) || asked < 1) throw new ApiError('bad_request', 'That page number is not valid.', 400)
       const since = query.since === '7d' ? 7 : query.since === '30d' ? 30 : null
       const after = since ? Date.now() - since * 24 * HOUR : 0
       const needle = query.hash?.trim().toLowerCase().replace(/^0x/, '') ?? ''
@@ -693,10 +693,12 @@ export function createFakeApi(): ApiClient {
       )
       const jobs = new Map<string, { id: string; title: string; company: string }>()
       for (const e of log) if (!jobs.has(e.jobId)) jobs.set(e.jobId, { id: e.jobId, title: e.jobTitle, company: e.company })
-      const end = start + limit
+      const pages = Math.max(1, Math.ceil(matching.length / limit))
+      const page = Math.min(asked, pages)
       return structuredClone({
-        entries: matching.slice(start, end),
-        nextCursor: end < matching.length ? String(end) : null,
+        entries: matching.slice((page - 1) * limit, page * limit),
+        page,
+        pages,
         total: matching.length,
         jobs: [...jobs.values()].sort((a, b) => a.title.localeCompare(b.title)),
       })

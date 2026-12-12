@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../../api'
 import { errorMessage } from '../../api/errors'
-import { spamStatuses, spamWindows, type SpamLogEntry, type SpamLogQuery } from '../../api/types'
+import { spamStatuses, spamWindows, type SpamLogQuery } from '../../api/types'
 import { useQuery } from '../../api/useQuery'
 import { cn } from '../../lib/cn'
 import { formatAgo } from '../../lib/format'
@@ -10,6 +10,7 @@ import { useNow } from '../../lib/useNow'
 import { Button } from '../ui/Button'
 import { Dropdown } from '../ui/Dropdown'
 import { HashChip } from '../ui/HashChip'
+import { Pagination } from '../ui/Pagination'
 import { Segmented } from '../ui/Segmented'
 
 const PAGE = 20
@@ -25,13 +26,15 @@ const cleanHash = (value: string) => value.replace(/[^0-9a-fA-Fx]/g, '').slice(0
 
 const ckb = (amount: string) => `${Number(amount).toLocaleString('en', { maximumFractionDigits: 8 })} CKB`
 
-// The public log, a page at a time, with filters kept in the URL so a filtered view can be shared.
+// The public log in numbered pages. Filters and the page live in the URL, so any view can be shared as a link.
 export function SpamLog({ charityAddress }: { charityAddress: string | null }) {
   const [params, setParams] = useSearchParams()
   const jobId = params.get('job') ?? ''
   const since = pick(params.get('since'), spamWindows, 'all')
   const status = pick(params.get('status'), spamStatuses, 'all')
   const hash = cleanHash(params.get('hash') ?? '')
+  const asked = Math.max(1, Math.floor(Number(params.get('page')) || 1))
+  const top = useRef<HTMLElement>(null)
   const now = useNow(30_000)
 
   const [search, setSearch] = useState(hash)
@@ -41,21 +44,26 @@ export function SpamLog({ charityAddress }: { charityAddress: string | null }) {
     setSearch(hash)
   }
 
-  // Pages after the first. Any filter change drops them, so the list always starts again from page one.
-  const [more, setMore] = useState<{ key: string; entries: SpamLogEntry[]; cursor: string | null } | null>(null)
-
+  // Any filter change goes back to page one.
   const update = useCallback(
     (changes: Record<string, string>) => {
-      setMore(null)
       const next = new URLSearchParams(params)
       for (const [k, v] of Object.entries(changes)) {
         if (!v || v === 'all') next.delete(k)
         else next.set(k, v)
       }
+      if (!('page' in changes)) next.delete('page')
       setParams(next, { replace: true, preventScrollReset: true })
     },
     [params, setParams],
   )
+
+  // Scroll once the new page is in: Safari drops a smooth scroll if the list changes height mid-way.
+  const scrollPending = useRef(false)
+  function goTo(page: number) {
+    scrollPending.current = true
+    update({ page: page > 1 ? String(page) : '' })
+  }
 
   useEffect(() => {
     if (search === hash) return
@@ -66,29 +74,19 @@ export function SpamLog({ charityAddress }: { charityAddress: string | null }) {
     return () => clearTimeout(t)
   }, [search, hash, update])
 
-  const query: SpamLogQuery = { jobId: jobId || undefined, since, status, hash: hash || undefined, limit: PAGE }
+  const query: SpamLogQuery = { jobId: jobId || undefined, since, status, hash: hash || undefined, limit: PAGE, page: asked }
   const key = JSON.stringify(query)
   const { data: first, error, loading, reload } = useQuery(() => api.spamLog(query), [key])
 
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [moreError, setMoreError] = useState<string | null>(null)
-  const extra = more?.key === key ? more : null
-  const entries = [...(first?.entries ?? []), ...(extra?.entries ?? [])]
-  const cursor = extra ? extra.cursor : (first?.nextCursor ?? null)
+  useEffect(() => {
+    if (!first || !scrollPending.current) return
+    scrollPending.current = false
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    top.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+  }, [first])
 
-  async function loadMore() {
-    if (!cursor) return
-    setLoadingMore(true)
-    setMoreError(null)
-    try {
-      const page = await api.spamLog({ ...query, cursor })
-      setMore({ key, entries: [...(extra?.entries ?? []), ...page.entries], cursor: page.nextCursor })
-    } catch (err) {
-      setMoreError(errorMessage(err))
-    } finally {
-      setLoadingMore(false)
-    }
-  }
+  const entries = first?.entries ?? []
+  const from = first ? (first.page - 1) * PAGE + 1 : 0
 
   const filtered = !!jobId || since !== 'all' || status !== 'all' || !!hash
   const jobOptions = [
@@ -97,7 +95,7 @@ export function SpamLog({ charityAddress }: { charityAddress: string | null }) {
   ]
 
   return (
-    <section id="spam-log" aria-labelledby="spam-log-heading" className="flex scroll-mt-24 flex-col gap-6">
+    <section ref={top} id="spam-log" aria-labelledby="spam-log-heading" className="flex scroll-mt-24 flex-col gap-6">
       <div className="flex flex-col gap-3">
         <span className="mono-label text-spam-ink">Public spam log</span>
         <h2 id="spam-log-heading" className="font-display text-h2 font-medium">
@@ -130,7 +128,7 @@ export function SpamLog({ charityAddress }: { charityAddress: string | null }) {
         </label>
         <div className="flex min-w-0 flex-col gap-1.5">
           <span className="text-small font-semibold text-ink">Job</span>
-          <Dropdown label="Job" hideLabel options={jobOptions} value={jobId} onChange={(v) => update({ job: v })} className="w-full" />
+          <Dropdown label="Job" hideLabel options={jobOptions} value={jobId} onChange={(v) => update({ job: v })} fill className="w-full" />
         </div>
         <Segmented
           label="When"
@@ -150,8 +148,14 @@ export function SpamLog({ charityAddress }: { charityAddress: string | null }) {
         <p className="text-small text-muted" aria-live="polite">
           {first ? (
             <>
-              Showing <span className="text-ink">{entries.length}</span> of <span className="text-ink">{first.total}</span>{' '}
-              {first.total === 1 ? 'entry' : 'entries'}
+              {first.total === 0 ? (
+                'No entries'
+              ) : (
+                <>
+                  Showing <span className="text-ink">{from}–{from + entries.length - 1}</span> of{' '}
+                  <span className="text-ink">{first.total}</span> {first.total === 1 ? 'entry' : 'entries'}
+                </>
+              )}
               {filtered && ' matching your filters'}
             </>
           ) : (
@@ -237,14 +241,7 @@ export function SpamLog({ charityAddress }: { charityAddress: string | null }) {
         </ol>
       )}
 
-      {cursor && (
-        <div className="flex flex-col items-center gap-2">
-          <Button variant="secondary" onClick={loadMore} loading={loadingMore}>
-            Load {Math.min(PAGE, (first?.total ?? 0) - entries.length)} more
-          </Button>
-          {moreError && <p className="text-small text-spam-ink">{moreError}</p>}
-        </div>
-      )}
+      {first && <Pagination page={first.page} pages={first.pages} onPage={goTo} label="Spam log pages" className="pt-2" />}
     </section>
   )
 }

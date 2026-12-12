@@ -110,7 +110,8 @@ export const spamWindows = ['7d', '30d', 'all'] as const
 export const spamStatuses = ['all', 'waiting', 'sent'] as const
 
 export type SpamLogQuery = {
-  cursor?: string
+  // 1-based. A page past the end returns the last page.
+  page?: number
   limit?: number
   jobId?: string
   since?: (typeof spamWindows)[number]
@@ -121,7 +122,8 @@ export type SpamLogQuery = {
 
 export type SpamLogPage = {
   entries: SpamLogEntry[]
-  nextCursor: string | null
+  page: number
+  pages: number
   // How many entries match the filters, across all pages.
   total: number
   // Every job that appears in the log, for the job filter.
