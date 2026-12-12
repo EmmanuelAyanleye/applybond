@@ -1,8 +1,8 @@
 import { cn } from '../../lib/cn'
 
-type Props = { connected: boolean; network?: string; className?: string }
+type Props = { connected: boolean; network?: string; downLabel?: string; className?: string }
 
-export function NodeStatus({ connected, network = 'testnet', className }: Props) {
+export function NodeStatus({ connected, network = 'testnet', downLabel = 'Fiber node down', className }: Props) {
   return (
     <span
       role="status"
@@ -16,7 +16,7 @@ export function NodeStatus({ connected, network = 'testnet', className }: Props)
         <span className="absolute inline-flex size-full animate-pulse-dot rounded-full bg-current opacity-60 blur-[3px]" />
         <span className="relative inline-flex size-2 rounded-full bg-current" />
       </span>
-      {connected ? `Fiber ${network} · connected` : 'Fiber node down'}
+      {connected ? `Fiber ${network} · connected` : downLabel}
     </span>
   )
 }

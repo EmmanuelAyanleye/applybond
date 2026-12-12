@@ -1,4 +1,7 @@
 import { useState, type ReactNode } from 'react'
+import { apiMode } from '../api'
+import { fakeControls } from '../api/fake'
+import { refreshHealth } from '../api/useHealth'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Input, Select, Textarea } from '../components/ui/Field'
@@ -20,6 +23,8 @@ export function Kit() {
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-12 px-4 py-12 sm:px-6">
       <h1 className="font-display text-h1 font-bold">UI kit</h1>
+
+      {apiMode === 'fake' && <DemoControls />}
 
       <Section title="Logo">
         <div className="flex flex-wrap items-center gap-8">
@@ -139,5 +144,38 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="font-display text-h2 font-medium">{title}</h2>
       {children}
     </section>
+  )
+}
+
+function DemoControls() {
+  const [down, setDown] = useState(fakeControls.isFiberDown)
+  return (
+    <Section title="Demo API">
+      <p className="max-w-2xl text-body text-muted">
+        The app is running on built-in demo data. Use these to check how the interface reacts.
+      </p>
+      <div className="flex flex-wrap gap-3">
+        <Button
+          variant={down ? 'primary' : 'secondary'}
+          onClick={() => {
+            fakeControls.setFiberDown(!down)
+            setDown(!down)
+            refreshHealth()
+          }}
+        >
+          {down ? 'Bring Fiber node back' : 'Simulate Fiber node down'}
+        </Button>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            fakeControls.reset()
+            setDown(false)
+            refreshHealth()
+          }}
+        >
+          Reset demo data
+        </Button>
+      </div>
+    </Section>
   )
 }

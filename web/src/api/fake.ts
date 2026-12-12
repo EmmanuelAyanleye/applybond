@@ -1,0 +1,525 @@
+import { ApiError } from './errors'
+import type {
+  ApiClient,
+  Application,
+  ApplicationStatus,
+  CreateJobInput,
+  Employer,
+  Job,
+  SpamLogEntry,
+  Stats,
+} from './types'
+
+// A browser-only stand-in for the API. Same contract as docs/API.md, state kept in sessionStorage.
+
+const STORAGE_KEY = 'applybond-demo-v2'
+const PAY_AFTER_MS = 4_000
+const HOUR = 3_600_000
+
+type StoredEmployer = Employer & { passwordHash: string }
+type StoredApplication = Application & { trackingToken: string; ownerId: string }
+type StoredJob = Job & { ownerId: string }
+
+type Store = {
+  employers: StoredEmployer[]
+  sessionEmployerId: string | null
+  jobs: StoredJob[]
+  applications: StoredApplication[]
+  spamLog: SpamLogEntry[]
+  fiberDown: boolean
+}
+
+function randomHex(bytes: number) {
+  const buf = new Uint8Array(bytes)
+  crypto.getRandomValues(buf)
+  return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+const id = (prefix: string) => `${prefix}_${randomHex(4)}`
+
+// Even in the demo, passwords are never stored as typed.
+async function hashPassword(email: string, password: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${email}:${password}`))
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+const iso = (ms: number) => new Date(ms).toISOString()
+
+function seed(): Store {
+  const now = Date.now()
+  const demo: StoredEmployer = {
+    id: 'emp_demo',
+    name: 'Demo recruiter',
+    email: 'demo@applybond.test',
+    company: 'Nodeway Labs',
+    // Hash of demo@applybond.test with the password demo-password.
+    passwordHash: '9a73d06b04ecb265437bd968ebe258e6477a4bfb6d84eb9fb2a5a2a5e375d2cb',
+  }
+  const job = (
+    jobId: string,
+    title: string,
+    company: string,
+    location: string,
+    amount: string,
+    hours: number,
+    ageHours: number,
+    description: string,
+  ): StoredJob => ({
+    id: jobId,
+    title,
+    company,
+    location,
+    description,
+    stake: { amount, currency: 'CKB' },
+    reviewWindowHours: hours,
+    status: 'open',
+    responseRate: null,
+    applications: 0,
+    createdAt: iso(now - ageHours * HOUR),
+    ownerId: demo.id,
+  })
+
+  const jobs: StoredJob[] = [
+    job('job_fe01', 'Junior frontend developer', 'Nodeway Labs', 'Remote · Africa time zones', '5', 72, 30,
+      'Build React screens for a payments dashboard with a small product team. You will pair with a senior engineer every week.'),
+    job('job_cm02', 'Community manager', 'Lagos Chain Guild', 'Lagos, hybrid', '3', 48, 54,
+      'Run our Telegram and X communities, plan monthly meetups and turn feedback into product notes.'),
+    job('job_sc03', 'Smart contract intern', 'Cellwise', 'Remote', '10', 72, 8,
+      'Write and test CKB scripts in Rust with mentors from the core team. Three-month paid internship.'),
+    job('job_ds04', 'Product designer', 'Stakehouse', 'Remote · Europe overlap', '5', 72, 96,
+      'Own the design of our wallet onboarding, from research to shipped screens.'),
+    job('job_ba05', 'Backend engineer, payments', 'Relay Commerce', 'Nairobi or remote', '8', 72, 120,
+      'Design and run the services that move merchant payments over Fiber channels.'),
+    job('job_tw06', 'Technical writer', 'Fiberlearn', 'Remote', '2', 48, 14,
+      'Turn engineering notes into clear tutorials for developers new to CKB and Fiber.'),
+  ]
+
+  const app = (
+    jobId: string,
+    name: string,
+    status: ApplicationStatus,
+    ageHours: number,
+    note: string,
+  ): StoredApplication => {
+    const j = jobs.find((x) => x.id === jobId)!
+    const created = now - ageHours * HOUR
+    const held = status !== 'awaiting_stake' && status !== 'abandoned'
+    const state = status === 'held' ? 'held' : status === 'spam' ? 'settled' : held ? 'refunded' : 'unpaid'
+    return {
+      id: id('app'),
+      jobId,
+      jobTitle: j.title,
+      company: j.company,
+      name,
+      contact: `${name.toLowerCase().split(' ')[0]}@example.com`,
+      cvUrl: 'https://example.com/cv.pdf',
+      note,
+      status,
+      stake: { ...j.stake, state, paymentHash: `0x${randomHex(32)}` },
+      reviewDeadline: held ? iso(created + j.reviewWindowHours * HOUR) : null,
+      decisionReason: status === 'rejected' ? 'Looking for more React experience for this role.' : null,
+      createdAt: iso(created),
+      updatedAt: iso(created + (status === 'held' ? 0 : 6 * HOUR)),
+      trackingToken: randomHex(16),
+      ownerId: demo.id,
+    }
+  }
+
+  const applications: StoredApplication[] = [
+    app('job_fe01', 'Ada Okafor', 'held', 20, 'I have shipped two React apps and want to grow on a product team.'),
+    app('job_fe01', 'Tunde Bello', 'held', 9, 'Frontend bootcamp grad, strong with TypeScript.'),
+    app('job_fe01', 'Grace Mensah', 'accepted', 26, 'Built the UI for a student fintech project.'),
+    app('job_fe01', 'Samuel Eze', 'rejected', 28, 'Mostly backend so far, keen to learn React.'),
+    app('job_fe01', 'apply-bot-4471', 'spam', 29, 'Dear hiring manager, I am perfect for every role.'),
+    app('job_cm02', 'Zainab Yusuf', 'held', 30, 'I run a 4,000 member developer community in Abuja.'),
+    app('job_cm02', 'apply-bot-9902', 'spam', 50, 'Hello sir, kindly consider my application for this position.'),
+    app('job_sc03', 'Kofi Asante', 'held', 4, 'Rust hobbyist, finished the CKB script tutorials.'),
+    app('job_ds04', 'Ifeoma Nwosu', 'withdrawn', 80, 'Product designer, 3 years.'),
+    app('job_ba05', 'apply-bot-1180', 'spam', 110, 'I can do this job and many others.'),
+  ]
+
+  const spamLog: SpamLogEntry[] = applications
+    .filter((a) => a.status === 'spam')
+    .map((a) => ({
+      id: id('spam'),
+      jobId: a.jobId,
+      applicationId: a.id,
+      amount: a.stake.amount,
+      currency: a.stake.currency,
+      paymentHash: a.stake.paymentHash,
+      flaggedAt: a.updatedAt,
+      forwardedToCharity: true,
+    }))
+
+  return { employers: [demo], sessionEmployerId: null, jobs, applications, spamLog, fiberDown: false }
+}
+
+function load(): Store {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY)
+    if (raw) return JSON.parse(raw) as Store
+  } catch {
+    // Storage blocked or corrupt, start fresh.
+  }
+  return seed()
+}
+
+let current: Store | null = null
+
+// Loaded on first use, so importing this file has no side effects and it can be left out of real builds.
+function db(): Store {
+  return (current ??= load())
+}
+
+function save() {
+  try {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(db()))
+  } catch {
+    // Private mode can block storage. The demo still works for this page view.
+  }
+}
+
+const wait = () => new Promise((r) => setTimeout(r, 250 + Math.random() * 350))
+
+// Plays the part of the real watchers: confirms payments and refunds expired holds.
+function tick() {
+  const now = Date.now()
+  for (const a of db().applications) {
+    if (a.status === 'awaiting_stake' && now - Date.parse(a.createdAt) >= PAY_AFTER_MS) {
+      const job = db().jobs.find((j) => j.id === a.jobId)!
+      a.status = 'held'
+      a.stake.state = 'held'
+      a.reviewDeadline = iso(now + job.reviewWindowHours * HOUR)
+      a.updatedAt = iso(now)
+    }
+    if (a.status === 'held' && a.reviewDeadline && Date.parse(a.reviewDeadline) <= now) {
+      a.status = 'expired'
+      a.stake.state = 'refunded'
+      a.updatedAt = iso(now)
+    }
+  }
+  save()
+}
+
+function publicJob(j: StoredJob): Job {
+  const apps = db().applications.filter((a) => a.jobId === j.id && a.stake.state !== 'unpaid')
+  const finished = apps.filter((a) => a.status !== 'held' && a.status !== 'withdrawn' && a.status !== 'closed')
+  const answered = finished.filter((a) => a.status !== 'expired')
+  const { ownerId: _owner, ...rest } = j
+  return {
+    ...rest,
+    applications: apps.length,
+    responseRate: finished.length ? answered.length / finished.length : null,
+  }
+}
+
+function publicApplication(a: StoredApplication): Application {
+  const { trackingToken: _t, ownerId: _o, ...rest } = a
+  return structuredClone(rest)
+}
+
+function currentEmployer(): StoredEmployer {
+  const e = db().employers.find((x) => x.id === db().sessionEmployerId)
+  if (!e) throw new ApiError('unauthorized', 'Log in to continue.', 401)
+  return e
+}
+
+function ownedJob(jobId: string): StoredJob {
+  const job = db().jobs.find((j) => j.id === jobId)
+  if (!job) throw new ApiError('not_found', 'That job does not exist.', 404)
+  if (job.ownerId !== currentEmployer().id) throw new ApiError('forbidden', 'This job belongs to another employer.', 403)
+  return job
+}
+
+function trackedApplication(applicationId: string, token: string): StoredApplication {
+  const a = db().applications.find((x) => x.id === applicationId)
+  if (!a || a.trackingToken !== token) throw new ApiError('not_found', 'We could not find that application.', 404)
+  return a
+}
+
+function requireFiber() {
+  if (db().fiberDown) throw new ApiError('fiber_unavailable', 'The Fiber node is not responding.', 503)
+}
+
+function required(value: unknown, field: string, max = 200) {
+  // Anything that isn't text is refused like a missing field, never crashes.
+  const v = typeof value === 'string' ? value.trim() : ''
+  if (!v) throw new ApiError('bad_request', `${field} is required.`, 400)
+  if (v.length > max) throw new ApiError('bad_request', `${field} is too long.`, 400)
+  return v
+}
+
+// A plain decimal with at most 8 places (1 shannon): no exponents, hex or signs.
+const STAKE = /^\d{1,4}(\.\d{1,8})?$/
+
+function validateJob(input: CreateJobInput) {
+  const raw = input?.stake?.amount
+  const amount = Number(raw)
+  if (typeof raw !== 'string' || !STAKE.test(raw) || amount <= 0 || amount > 1000) {
+    throw new ApiError('bad_request', 'Stake must be a number above 0 and at most 1,000, with up to 8 decimal places.', 400)
+  }
+  if (input.stake.currency !== 'CKB') throw new ApiError('bad_request', 'Stakes are in CKB for now.', 400)
+  if (![24, 48, 72].includes(input.reviewWindowHours)) {
+    throw new ApiError('bad_request', 'Review window must be 24, 48 or 72 hours.', 400)
+  }
+}
+
+function refund(a: StoredApplication, status: ApplicationStatus) {
+  a.status = status
+  a.stake.state = 'refunded'
+  a.updatedAt = iso(Date.now())
+}
+
+export const fakeControls = {
+  setFiberDown(down: boolean) {
+    db().fiberDown = down
+    save()
+  },
+  isFiberDown: () => db().fiberDown,
+  reset() {
+    current = seed()
+    save()
+  },
+}
+
+export function createFakeApi(): ApiClient {
+  return {
+    async health() {
+      await wait()
+      return {
+        ok: true,
+        fiber: { connected: !db().fiberDown, nodeId: db().fiberDown ? null : '0x02f1e0c5…demo', network: 'testnet' },
+        version: '0.1.0-demo',
+      }
+    },
+
+    async signup(input) {
+      await wait()
+      const email = required(input.email, 'Email').toLowerCase()
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ApiError('bad_request', 'Enter a valid email address.', 400)
+      if (typeof input.password !== 'string' || input.password.length < 10) throw new ApiError('bad_request', 'Use at least 10 characters for your password.', 400)
+      if (db().employers.some((e) => e.email === email)) {
+        throw new ApiError('bad_request', 'An account with that email already exists.', 400)
+      }
+      const employer: StoredEmployer = {
+        id: id('emp'),
+        name: required(input.name, 'Name', 80),
+        company: required(input.company, 'Company', 80),
+        email,
+        passwordHash: await hashPassword(email, input.password),
+      }
+      db().employers.push(employer)
+      db().sessionEmployerId = employer.id
+      save()
+      const { passwordHash: _h, ...pub } = employer
+      return pub
+    },
+
+    async login(input) {
+      await wait()
+      if (typeof input?.email !== 'string' || typeof input.password !== 'string') {
+        throw new ApiError('unauthorized', 'Email or password is wrong.', 401)
+      }
+      const email = input.email.trim().toLowerCase()
+      const e = db().employers.find((x) => x.email === email)
+      if (!e || e.passwordHash !== (await hashPassword(email, input.password))) {
+        throw new ApiError('unauthorized', 'Email or password is wrong.', 401)
+      }
+      db().sessionEmployerId = e.id
+      save()
+      const { passwordHash: _h, ...pub } = e
+      return pub
+    },
+
+    async logout() {
+      await wait()
+      db().sessionEmployerId = null
+      save()
+    },
+
+    async me() {
+      await wait()
+      const e = db().employers.find((x) => x.id === db().sessionEmployerId)
+      if (!e) return null
+      const { passwordHash: _h, ...pub } = e
+      return pub
+    },
+
+    async listJobs() {
+      await wait()
+      tick()
+      return db().jobs
+        .filter((j) => j.status === 'open')
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+        .map(publicJob)
+    },
+
+    async getJob(jobId) {
+      await wait()
+      tick()
+      const job = db().jobs.find((j) => j.id === jobId)
+      if (!job) throw new ApiError('not_found', 'That job does not exist.', 404)
+      return publicJob(job)
+    },
+
+    async myJobs() {
+      await wait()
+      tick()
+      const me = currentEmployer()
+      return db().jobs.filter((j) => j.ownerId === me.id).map(publicJob)
+    },
+
+    async createJob(input) {
+      await wait()
+      const me = currentEmployer()
+      validateJob(input)
+      const job: StoredJob = {
+        id: id('job'),
+        title: required(input.title, 'Title', 120),
+        company: required(input.company, 'Company', 80),
+        description: required(input.description, 'Description', 5000),
+        location: required(input.location, 'Location', 80),
+        stake: { amount: String(Number(input.stake.amount)), currency: input.stake.currency },
+        reviewWindowHours: input.reviewWindowHours,
+        status: 'open',
+        responseRate: null,
+        applications: 0,
+        createdAt: iso(Date.now()),
+        ownerId: me.id,
+      }
+      db().jobs.push(job)
+      save()
+      return publicJob(job)
+    },
+
+    async closeJob(jobId) {
+      await wait()
+      requireFiber()
+      const job = ownedJob(jobId)
+      let refunded = 0
+      for (const a of db().applications) {
+        if (a.jobId === jobId && a.status === 'held') {
+          refund(a, 'closed')
+          refunded++
+        }
+      }
+      job.status = 'closed'
+      save()
+      return { job: publicJob(job), refunded }
+    },
+
+    async apply(jobId, input) {
+      await wait()
+      requireFiber()
+      const job = db().jobs.find((j) => j.id === jobId)
+      if (!job) throw new ApiError('not_found', 'That job does not exist.', 404)
+      if (job.status !== 'open') throw new ApiError('job_closed', 'This job is no longer taking applications.', 409)
+      const now = Date.now()
+      const a: StoredApplication = {
+        id: id('app'),
+        jobId,
+        jobTitle: job.title,
+        company: job.company,
+        name: required(input.name, 'Name', 80),
+        contact: required(input.contact, 'Contact', 120),
+        cvUrl: required(input.cvUrl, 'CV link', 500),
+        note: required(input.note, 'Note', 2000),
+        status: 'awaiting_stake',
+        stake: { ...job.stake, state: 'unpaid', paymentHash: `0x${randomHex(32)}` },
+        reviewDeadline: null,
+        decisionReason: null,
+        createdAt: iso(now),
+        updatedAt: iso(now),
+        trackingToken: randomHex(16),
+        ownerId: job.ownerId,
+      }
+      db().applications.push(a)
+      save()
+      return {
+        application: publicApplication(a),
+        invoice: { invoice: `fibt1${randomHex(40)}`, paymentHash: a.stake.paymentHash, expiresAt: iso(now + 30 * 60_000) },
+        trackingToken: a.trackingToken,
+      }
+    },
+
+    async getApplication(applicationId, token) {
+      await wait()
+      tick()
+      return publicApplication(trackedApplication(applicationId, token))
+    },
+
+    async withdraw(applicationId, token) {
+      await wait()
+      requireFiber()
+      tick()
+      const a = trackedApplication(applicationId, token)
+      if (a.status !== 'held') throw new ApiError('invalid_state', 'Only a held application can be withdrawn.', 409)
+      refund(a, 'withdrawn')
+      save()
+      return publicApplication(a)
+    },
+
+    async listApplications(jobId, status) {
+      await wait()
+      tick()
+      ownedJob(jobId)
+      return db().applications
+        .filter((a) => a.jobId === jobId && a.stake.state !== 'unpaid' && (!status || a.status === status))
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+        .map(publicApplication)
+    },
+
+    async decide(applicationId, decision, reason) {
+      await wait()
+      requireFiber()
+      tick()
+      const a = db().applications.find((x) => x.id === applicationId)
+      if (!a) throw new ApiError('not_found', 'We could not find that application.', 404)
+      ownedJob(a.jobId)
+      if (a.status !== 'held') throw new ApiError('invalid_state', 'This application already has a decision.', 409)
+      if (!['accept', 'reject', 'spam'].includes(decision)) throw new ApiError('bad_request', 'Decide with accept, reject or spam.', 400)
+      if (reason !== undefined && typeof reason !== 'string') throw new ApiError('bad_request', 'The note must be text.', 400)
+      const now = Date.now()
+      if (decision === 'spam') {
+        a.status = 'spam'
+        a.stake.state = 'settled'
+        a.updatedAt = iso(now)
+        db().spamLog.unshift({
+          id: id('spam'),
+          jobId: a.jobId,
+          applicationId: a.id,
+          amount: a.stake.amount,
+          currency: a.stake.currency,
+          paymentHash: a.stake.paymentHash,
+          flaggedAt: iso(now),
+          forwardedToCharity: false,
+        })
+      } else {
+        refund(a, decision === 'accept' ? 'accepted' : 'rejected')
+        a.decisionReason = reason?.trim() ? reason.trim().slice(0, 500) : null
+      }
+      save()
+      return publicApplication(a)
+    },
+
+    async stats(): Promise<Stats> {
+      await wait()
+      tick()
+      const sum = (list: StoredApplication[]) => String(list.reduce((t, a) => t + Number(a.stake.amount), 0))
+      const held = db().applications.filter((a) => a.stake.state === 'held')
+      const refunded = db().applications.filter((a) => a.stake.state === 'refunded')
+      const settled = db().applications.filter((a) => a.stake.state === 'settled')
+      return {
+        stakesHeld: { count: held.length, amount: sum(held), currency: 'CKB' },
+        refunded: { count: refunded.length, amount: sum(refunded) },
+        settledToCharity: { count: settled.length, amount: sum(settled) },
+        medianRefundSeconds: refunded.length ? 3.4 : null,
+        updatedAt: iso(Date.now()),
+      }
+    },
+
+    async spamLog() {
+      await wait()
+      return structuredClone(db().spamLog)
+    },
+  }
+}

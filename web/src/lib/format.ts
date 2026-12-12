@@ -1,4 +1,6 @@
-export type Money = { amount: string; currency: 'CKB' | 'SUSD' }
+import type { Money } from '../api/types'
+
+export type { Money }
 
 export function formatMoney({ amount, currency }: Money) {
   const [whole, fraction] = amount.split('.')

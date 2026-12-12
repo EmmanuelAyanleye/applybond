@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { scrollToSection } from '../../lib/scroll'
+import { FiberBanner } from './FiberBanner'
 import { Footer } from './Footer'
 import { Header } from './Header'
 
@@ -57,6 +58,7 @@ export function Layout() {
         Skip to content
       </a>
       <Header />
+      <FiberBanner />
       <main id="main" className="flex-1">
         <div key={pathname} className="animate-page-in">
           <Outlet />
