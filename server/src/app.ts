@@ -1,0 +1,32 @@
+import express from 'express'
+import type { Config } from './config.ts'
+import type { Db } from './db/index.ts'
+import { errorHandler, unknownRoute } from './errors.ts'
+import type { FiberClient } from './fiber.ts'
+import { healthRoutes } from './routes/health.ts'
+import { cors, noStore, rateLimits, requireJson, securityHeaders } from './security.ts'
+
+export type Deps = { config: Config; db: Db; fiber: FiberClient }
+
+// Larger bodies are refused before they're read. A route that needs more (the logo upload) is mounted
+// above this parser with its own, so this one never sees it.
+export const BODY_LIMIT = '16kb'
+
+export function createApp(deps: Deps) {
+  const app = express()
+  app.disable('x-powered-by')
+  app.set('trust proxy', deps.config.TRUST_PROXY)
+  // Plain key=value query strings only: Express would otherwise turn ?a[b]=c into nested objects.
+  app.set('query parser', 'simple')
+
+  const api = express.Router()
+  api.use(securityHeaders, noStore, cors(deps.config), ...rateLimits(deps.config), requireJson)
+  api.use(express.json({ limit: BODY_LIMIT, strict: true }))
+  api.use(healthRoutes(deps))
+  api.use(unknownRoute)
+
+  app.use('/api', api)
+  app.use(securityHeaders, unknownRoute)
+  app.use(errorHandler)
+  return app
+}

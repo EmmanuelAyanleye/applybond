@@ -1,0 +1,152 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { migrate, openDb, type Db } from '../src/db/index.ts'
+
+let db: Db
+beforeEach(() => {
+  db = openDb(':memory:')
+  migrate(db)
+})
+afterEach(() => db.close())
+
+const now = Date.now()
+const employer = () =>
+  db
+    .prepare('INSERT INTO employers (id, name, email, company, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run('emp_1', 'Ada', 'ada@example.com', 'Nodeway', 'hash', now, now)
+
+const job = (overrides: Record<string, unknown> = {}) => {
+  const row = {
+    id: 'job_1',
+    owner_id: 'emp_1',
+    title: 'Frontend developer',
+    company: 'Nodeway',
+    description: 'Build screens.',
+    location: 'Remote',
+    field: 'engineering',
+    type: 'full_time',
+    workplace: 'remote',
+    stake_shannons: 500_000_000,
+    stake_currency: 'CKB',
+    review_window_hours: 72,
+    contact_required: 'email',
+    created_at: now,
+    updated_at: now,
+    ...overrides,
+  }
+  const cols = Object.keys(row)
+  return db.prepare(`INSERT INTO jobs (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(
+    ...(Object.values(row) as (string | number)[]),
+  )
+}
+
+const application = (overrides: Record<string, unknown> = {}) => {
+  const row = {
+    id: 'app_1',
+    job_id: 'job_1',
+    name: 'Kofi',
+    email: 'kofi@example.com',
+    telegram: null,
+    cv_url: 'https://example.com/cv',
+    note: 'Hello',
+    status: 'awaiting_stake',
+    stake_shannons: 500_000_000,
+    stake_currency: 'CKB',
+    stake_state: 'unpaid',
+    payment_hash: '0xabc',
+    preimage_enc: 'enc',
+    invoice: 'fibt1...',
+    invoice_expires_at: now + 1_800_000,
+    tracking_token_hash: 'hash1',
+    review_deadline: null,
+    created_at: now,
+    updated_at: now,
+    ...overrides,
+  }
+  const cols = Object.keys(row)
+  return db
+    .prepare(`INSERT INTO applications (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`)
+    .run(...(Object.values(row) as (string | number | null)[]))
+}
+
+describe('migrations', () => {
+  it('creates every table', () => {
+    const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[]).map(
+      (t) => t.name,
+    )
+    expect(tables).toEqual(['applications', 'employers', 'jobs', 'schema_migrations', 'sessions', 'spam_log'])
+  })
+
+  it('runs each migration once', () => {
+    expect(migrate(db)).toEqual([])
+    expect(db.prepare('SELECT count(*) AS n FROM schema_migrations').get()).toEqual({ n: 1 })
+  })
+
+  it('works on a file, creating its folder', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'applybond-'))
+    const file = openDb(join(dir, 'nested', 'test.db'))
+    expect(migrate(file)).toEqual(['001_initial.sql'])
+    expect(file.prepare('PRAGMA journal_mode').get()).toEqual({ journal_mode: 'wal' })
+    file.close()
+    rmSync(dir, { recursive: true })
+  })
+
+  it('turns foreign keys on', () => {
+    expect(db.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 })
+    expect(() => job()).toThrow(/FOREIGN KEY/)
+  })
+})
+
+describe('the schema refuses impossible data', () => {
+  beforeEach(() => employer())
+
+  it('accepts a valid job', () => {
+    expect(() => job()).not.toThrow()
+  })
+
+  it.each([
+    ['another currency', { stake_currency: 'DOGE' }],
+    ['a zero stake', { stake_shannons: 0 }],
+    ['a stake over 1,000 CKB', { stake_shannons: 100_000_000_001 }],
+    ['an odd review window', { review_window_hours: 99 }],
+    ['an unknown field', { field: 'crypto' }],
+    ['an unknown status', { status: 'paused' }],
+    ['an empty title', { title: '' }],
+  ])('refuses a job with %s', (_, bad) => {
+    expect(() => job(bad)).toThrow(/CHECK/)
+  })
+
+  it('treats emails as case-insensitive and unique', () => {
+    expect(() =>
+      db
+        .prepare('INSERT INTO employers (id, name, email, company, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run('emp_2', 'Ada', 'ADA@Example.com', 'Other', 'hash', now, now),
+    ).toThrow(/UNIQUE/)
+  })
+
+  describe('applications', () => {
+    beforeEach(() => job())
+
+    it('accepts an unpaid application', () => {
+      expect(() => application()).not.toThrow()
+    })
+
+    it.each([
+      ['held without a deadline', { status: 'held', stake_state: 'held' }],
+      ['held with an unpaid stake', { status: 'held', stake_state: 'unpaid', review_deadline: now }],
+      ['rejected but not refunded', { status: 'rejected', stake_state: 'held' }],
+      ['spam but refunded', { status: 'spam', stake_state: 'refunded' }],
+      ['no way to contact', { email: null, telegram: null }],
+    ])('refuses an application %s', (_, bad) => {
+      expect(() => application(bad)).toThrow(/CHECK/)
+    })
+
+    it('never reuses a payment hash or tracking token', () => {
+      application()
+      expect(() => application({ id: 'app_2', tracking_token_hash: 'hash2' })).toThrow(/UNIQUE/)
+      expect(() => application({ id: 'app_3', payment_hash: '0xdef' })).toThrow(/UNIQUE/)
+    })
+  })
+})
