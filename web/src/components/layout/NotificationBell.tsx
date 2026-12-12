@@ -101,7 +101,8 @@ export function NotificationBell() {
     // Seen as soon as the list opens: the badge clears now, and the dashboard catches up once the server agrees.
     setFeed({ unread: 0, notifications: feed.notifications.map((n) => ({ ...n, unread: false })) })
     try {
-      await api.markNotificationsRead()
+      // Only what the list showed counts as seen: something that arrives while it's open stays new.
+      await api.markNotificationsRead(feed.notifications[0]?.paidAt)
       notificationsChanged()
     } catch {
       // Not marked: the next refresh brings the count back, which is the honest answer.

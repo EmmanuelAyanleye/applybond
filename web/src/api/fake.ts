@@ -742,9 +742,12 @@ export function createFakeApi(): ApiClient {
       }
     },
 
-    async markNotificationsRead() {
+    async markNotificationsRead(upTo) {
       await wait()
-      currentEmployer().notificationsSeenAt = iso(Date.now())
+      const me = currentEmployer()
+      const seen = Math.min(upTo ? Date.parse(upTo) : Date.now(), Date.now())
+      const before = me.notificationsSeenAt ? Date.parse(me.notificationsSeenAt) : 0
+      me.notificationsSeenAt = iso(Math.max(before, seen))
       save()
     },
 

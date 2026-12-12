@@ -203,8 +203,8 @@ export type ApiClient = {
   spamLog(query?: SpamLogQuery): Promise<SpamLogPage>
 
   notifications(): Promise<NotificationFeed>
-  // Opening the list marks everything in it as seen.
-  markNotificationsRead(): Promise<void>
+  // Marks as seen up to upTo, the newest paidAt the list showed, so anything that arrived meanwhile stays new.
+  markNotificationsRead(upTo?: string): Promise<void>
   // Opening a job's review page counts as seeing its new applications.
   markJobReviewed(jobId: string): Promise<void>
 }

@@ -137,7 +137,7 @@ Applying creates the application as `awaiting_stake` and a Fiber hold invoice fo
 | Method and path | Who | Body | Answer |
 | --- | --- | --- | --- |
 | `GET /employer/notifications` | employer | | `{ unread, notifications }`, the 20 newest first |
-| `POST /employer/notifications/read` | employer | | `204`; everything so far counts as seen |
+| `POST /employer/notifications/read` | employer | `{ upTo? }` | `204`; everything paid up to `upTo` (the newest `paidAt` the list showed) counts as seen, or everything so far without it |
 | `POST /jobs/:jobId/reviewed` | owner | | `204`; opening a job's review page counts as seeing its applications |
 
 A notification = `{ applicationId, jobId, jobTitle, name, status, stake, paidAt, unread }`.

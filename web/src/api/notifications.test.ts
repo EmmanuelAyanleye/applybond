@@ -59,6 +59,20 @@ describe('notifications in the demo backend', () => {
     expect((await api.notifications()).unread).toBe(0)
   })
 
+  it('keeps an application that arrived while the list was open as new', async () => {
+    const posted = await api.createJob(job)
+    const first = await api.apply(posted.id, applicant('Shown'))
+    fakeControls.simulatePayment(first.application.id)
+    const shown = await api.notifications()
+    await tick()
+    const second = await api.apply(posted.id, applicant('Arrived while open'))
+    fakeControls.simulatePayment(second.application.id)
+    await api.markNotificationsRead(shown.notifications[0]!.paidAt)
+    const feed = await api.notifications()
+    expect(feed.unread).toBe(1)
+    expect(feed.notifications[0]).toMatchObject({ name: 'Arrived while open', unread: true })
+  })
+
   it('keeps the bookkeeping out of what the app sees', async () => {
     const posted = await api.createJob(job)
     const { application, trackingToken } = await api.apply(posted.id, applicant('Ada'))

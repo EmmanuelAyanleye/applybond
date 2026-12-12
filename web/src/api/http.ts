@@ -159,7 +159,7 @@ export function createHttpApi(): ApiClient {
       ).application,
 
     notifications: () => request('GET', '/employer/notifications'),
-    markNotificationsRead: () => request('POST', '/employer/notifications/read'),
+    markNotificationsRead: (upTo) => request('POST', '/employer/notifications/read', { body: upTo ? { upTo } : {} }),
     markJobReviewed: (jobId) => request('POST', `/jobs/${enc(jobId)}/reviewed`),
     stats: () => request('GET', '/stats'),
     spamLog: (query = {}) => {
