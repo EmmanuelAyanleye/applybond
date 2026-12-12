@@ -2,10 +2,11 @@ import { useEffect, useId, useState } from 'react'
 import { Link, NavLink } from 'react-router'
 import { cn } from '../../lib/cn'
 import { ButtonLink } from '../ui/Button'
+import { HashLink } from './HashLink'
 import { Logo } from '../ui/Logo'
 
 const links = [
-  { to: '/#how-it-works', label: 'How it works' },
+  { to: '/#how-it-works', section: 'how-it-works', label: 'How it works' },
   { to: '/jobs', label: 'Jobs' },
   { to: '/stats', label: 'Transparency' },
 ]
@@ -14,6 +15,12 @@ const pill = ({ isActive }: { isActive: boolean }) =>
   cn(
     'rounded-full px-4 py-1.5 text-small font-medium transition',
     isActive ? 'bg-raised text-ink shadow-[inset_0_0_0_1px_var(--color-border-default)]' : 'text-muted hover:text-ink',
+  )
+
+const mobileItem = (isActive: boolean) =>
+  cn(
+    'rounded-md px-3 py-3 text-body font-medium transition',
+    isActive ? 'bg-raised text-ink' : 'text-muted hover:bg-raised/60 hover:text-ink',
   )
 
 export function Header() {
@@ -41,10 +48,10 @@ export function Header() {
           className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 rounded-full border border-line bg-surface/60 p-1 lg:flex"
         >
           {links.map((l) =>
-            l.to.includes('#') ? (
-              <Link key={l.to} to={l.to} className={pill({ isActive: false })}>
+            l.section ? (
+              <HashLink key={l.to} id={l.section} className={pill({ isActive: false })}>
                 {l.label}
-              </Link>
+              </HashLink>
             ) : (
               <NavLink key={l.to} to={l.to} className={pill} end>
                 {l.label}
@@ -87,22 +94,17 @@ export function Header() {
 
       <div id={menuId} hidden={!open} className="border-t border-line bg-canvas/95 backdrop-blur-md lg:hidden">
         <nav aria-label="Mobile" className="mx-auto flex max-w-7xl flex-col gap-1 px-4 py-4 sm:px-6">
-          {links.map((l) => (
-            <NavLink
-              key={l.to}
-              to={l.to}
-              end
-              onClick={close}
-              className={({ isActive }) =>
-                cn(
-                  'rounded-md px-3 py-3 text-body font-medium transition',
-                  isActive && !l.to.includes('#') ? 'bg-raised text-ink' : 'text-muted hover:bg-raised/60 hover:text-ink',
-                )
-              }
-            >
-              {l.label}
-            </NavLink>
-          ))}
+          {links.map((l) =>
+            l.section ? (
+              <HashLink key={l.to} id={l.section} onNavigate={close} className={mobileItem(false)}>
+                {l.label}
+              </HashLink>
+            ) : (
+              <NavLink key={l.to} to={l.to} end onClick={close} className={({ isActive }) => mobileItem(isActive)}>
+                {l.label}
+              </NavLink>
+            ),
+          )}
           <div className="mt-2 flex flex-col sm:hidden">
             <ButtonLink to="/login" variant="secondary" onClick={close}>
               Log in
