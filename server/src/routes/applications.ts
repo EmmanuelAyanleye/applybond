@@ -10,6 +10,7 @@ import {
   checkContact,
   INVOICE_SECONDS,
   publicApplication,
+  recordSpam,
   releaseStake,
   SELECT,
   STATUSES,
@@ -22,7 +23,7 @@ import { requireEmployer } from '../auth/session.ts'
 import { HttpError, notFound } from '../errors.ts'
 import { ownedJob, jobRow } from '../jobs.ts'
 import { decrypt, encrypt } from '../secrets.ts'
-import { parse } from '../validate.ts'
+import { parse, text } from '../validate.ts'
 
 const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
 
@@ -41,7 +42,7 @@ function trackedApplication(db: Deps['db'], req: Request) {
 
 const decisionBody = z.object({
   decision: z.enum(['accept', 'reject', 'spam'], { error: 'Decide with accept, reject or spam.' }),
-  reason: z.string({ error: 'The note must be text.' }).trim().max(500, 'Keep the note under 500 characters.').nullish().transform((v) => v || null),
+  reason: text('note').pipe(z.string().max(500, 'Keep the note under 500 characters.')).nullish().transform((v) => v || null),
 })
 
 const statusQuery = z.object({ status: z.enum(STATUSES, { error: 'That is not an application status.' }).optional() })
@@ -77,8 +78,19 @@ export function applicationRoutes(deps: Deps) {
     })
     const now = Date.now()
     const expiresAt = now + INVOICE_SECONDS * 1000
-    // If saving fails, the invoice must not stay payable with nothing behind it.
-    const save = () => db.prepare(
+    // If saving fails, the invoice must not stay payable with nothing behind it. The job is read again first: one
+    // closed, or whose terms changed, while the invoice was being made gets no application on the old terms.
+    const save = () => {
+      const latest = jobRow(db, job.id)
+      if (
+        latest.status !== 'open' ||
+        latest.stake_shannons !== job.stake_shannons ||
+        latest.review_window_hours !== job.review_window_hours ||
+        latest.contact_required !== job.contact_required
+      ) {
+        throw new HttpError(409, 'job_closed', 'This job changed or closed while you were applying. Nothing was taken; check it and try again.')
+      }
+      return db.prepare(
       `INSERT INTO applications (id, job_id, name, email, telegram, cv_url, note, status, stake_shannons, stake_currency, stake_state,
         window_hours, payment_hash, preimage_enc, invoice, invoice_expires_at, tracking_token_hash, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'awaiting_stake', ?, ?, 'unpaid', ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -101,6 +113,7 @@ export function applicationRoutes(deps: Deps) {
       now,
       now,
     )
+    }
     try {
       save()
     } catch (err) {
@@ -158,20 +171,13 @@ export function applicationRoutes(deps: Deps) {
       if (row.status !== 'held') throw new HttpError(409, 'invalid_state', 'This application already has a decision.')
       const now = Date.now()
       if (decision === 'spam') {
-        await fiber.settleInvoice(row.payment_hash, decrypt(config.SECRET_KEY, row.preimage_enc))
-        db.exec('BEGIN IMMEDIATE')
+        // A retry after a lost reply finds the stake already settled: only this server can settle it.
+        if ((await fiber.invoiceStatus(row.payment_hash)) !== 'paid') {
+          await fiber.settleInvoice(row.payment_hash, decrypt(config.SECRET_KEY, row.preimage_enc))
+        }
         try {
-          const done = db
-            .prepare("UPDATE applications SET status = 'spam', stake_state = 'settled', updated_at = ? WHERE id = ? AND status = 'held'")
-            .run(now, row.id)
-          if (!done.changes) throw changed()
-          db.prepare(
-            `INSERT INTO spam_log (id, job_id, job_title, company, amount_shannons, currency, payment_hash, flagged_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          ).run(`spam_${randomBytes(9).toString('base64url')}`, row.job_id, row.job_title, row.job_company, row.stake_shannons, row.stake_currency, row.payment_hash, now)
-          db.exec('COMMIT')
+          recordSpam(db, row, reason, now)
         } catch (err) {
-          db.exec('ROLLBACK')
           // Fiber has already taken the stake, so the record must be fixed by hand: say exactly which one.
           console.error(`RECONCILE: stake settled in Fiber but not recorded. application=${row.id} payment_hash=${row.payment_hash}`, err)
           throw err
