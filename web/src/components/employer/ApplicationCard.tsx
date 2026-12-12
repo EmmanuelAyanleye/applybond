@@ -62,9 +62,13 @@ export function ApplicationCard({ app, now, onDecide }: { app: Application; now:
       <dl className="flex flex-col gap-2 text-small">
         {app.email && (
           <Row label="Email">
-            <a href={`mailto:${encodeURIComponent(app.email)}`} className="break-all text-ink underline-offset-4 hover:text-brand-ink hover:underline">
-              {app.email}
-            </a>
+            {MAILTO_SAFE.test(app.email) ? (
+              <a href={`mailto:${app.email}`} className="break-all text-ink underline-offset-4 hover:text-brand-ink hover:underline">
+                {app.email}
+              </a>
+            ) : (
+              <span className="break-all text-ink">{app.email}</span>
+            )}
           </Row>
         )}
         {app.telegram && (
@@ -135,6 +139,9 @@ export function ApplicationCard({ app, now, onDecide }: { app: Application; now:
     </article>
   )
 }
+
+// An address with ? or & could prefill the email's subject or body, so only plain ones become links.
+const MAILTO_SAFE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$/
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
