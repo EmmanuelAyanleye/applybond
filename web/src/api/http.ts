@@ -157,11 +157,15 @@ export function createHttpApi(): ApiClient {
       ).application,
 
     stats: () => request('GET', '/stats'),
-    spamLog: async () => (await request<{ entries: ApiClientSpamEntry[] }>('GET', '/spam-log')).entries,
+    spamLog: (query = {}) => {
+      const params = new URLSearchParams()
+      for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== '') params.set(k, String(v))
+      const qs = params.toString()
+      return request('GET', `/spam-log${qs ? `?${qs}` : ''}`)
+    },
   }
 }
 
 type ApiClientEmployer = Awaited<ReturnType<ApiClient['signup']>>
 type ApiClientJob = Awaited<ReturnType<ApiClient['getJob']>>
 type ApiClientApplication = Awaited<ReturnType<ApiClient['getApplication']>>
-type ApiClientSpamEntry = Awaited<ReturnType<ApiClient['spamLog']>>[number]

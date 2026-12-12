@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
-import { Link, useLocation } from 'react-router'
+import { useLocation } from 'react-router'
 import { api } from '../api'
 import { errorMessage } from '../api/errors'
-import type { Job, SpamLogEntry, Stats as StatsData } from '../api/types'
+import type { Stats as StatsData } from '../api/types'
 import { useQuery } from '../api/useQuery'
 import { Button } from '../components/ui/Button'
-import { HashChip } from '../components/ui/HashChip'
+import { SpamLog } from '../components/stats/SpamLog'
 import { cn } from '../lib/cn'
 import { formatAgo } from '../lib/format'
 import { scrollToSection } from '../lib/scroll'
@@ -13,17 +13,11 @@ import { useNow } from '../lib/useNow'
 
 const REFRESH_MS = 15_000
 
-type Data = { stats: StatsData; log: SpamLogEntry[]; jobs: Job[] }
-
-async function load(): Promise<Data> {
-  const [stats, log, jobs] = await Promise.all([api.stats(), api.spamLog(), api.listJobs()])
-  return { stats, log, jobs }
-}
 
 const ckb = (amount: string) => `${Number(amount).toLocaleString('en', { maximumFractionDigits: 8 })} CKB`
 
 export function Stats() {
-  const { data, error, loading, reload } = useQuery(load, [])
+  const { data: s, error, loading, reload } = useQuery<StatsData>(() => api.stats(), [])
   const now = useNow(5_000)
   const { hash } = useLocation()
   const jumped = useRef(false)
@@ -33,19 +27,17 @@ export function Stats() {
     return () => clearInterval(t)
   }, [reload])
 
-  // Footer links point at #spam-log; the section only exists once the data is in.
+  // Footer links point at #spam-log; wait until the totals above it have their real height.
   useEffect(() => {
-    if (!data || jumped.current || hash !== '#spam-log') return
+    if (!s || jumped.current || hash !== '#spam-log') return
     jumped.current = true
     requestAnimationFrame(() => scrollToSection('spam-log'))
-  }, [data, hash])
+  }, [s, hash])
 
-  const s = data?.stats
   const held = Number(s?.stakesHeld.amount ?? 0)
   const refunded = Number(s?.refunded.amount ?? 0)
   const charity = Number(s?.settledToCharity.amount ?? 0)
   const total = held + refunded + charity
-  const titles = new Map(data?.jobs.map((j) => [j.id, `${j.title} · ${j.company}`]))
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-14 px-4 py-12 sm:px-6 lg:py-20">
@@ -71,7 +63,7 @@ export function Stats() {
 
       {loading && <div className="h-64 animate-pulse rounded-lg bg-raised/60" aria-hidden="true" />}
 
-      {error !== undefined && !data && (
+      {error !== undefined && !s && (
         <div role="alert" className="flex flex-col items-start gap-4 rounded-lg border border-spam-ink/40 bg-spam/40 p-6">
           <p className="text-body text-ink">{errorMessage(error)}</p>
           <Button variant="secondary" onClick={reload}>
@@ -114,65 +106,7 @@ export function Stats() {
         </section>
       )}
 
-      {data && (
-        <section id="spam-log" aria-labelledby="spam-log-heading" className="flex scroll-mt-24 flex-col gap-6">
-          <div className="flex flex-col gap-3">
-            <span className="mono-label text-spam-ink">Public spam log</span>
-            <h2 id="spam-log-heading" className="font-display text-h2 font-medium">
-              Every stake that was kept, and why
-            </h2>
-            <p className="max-w-2xl text-body text-muted">
-              A stake is only kept when an employer marks the application as spam. Each one is listed here with its
-              payment hash, so anyone can check it on Fiber. Applicant names and contact details are never published.
-            </p>
-            <p className="text-small text-muted">
-              Charity address:{' '}
-              {s?.charityAddress ? (
-                <HashChip value={s.charityAddress} kind="Address" />
-              ) : (
-                <span className="text-ink">published before launch</span>
-              )}
-            </p>
-          </div>
-
-          {data.log.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-line-strong p-10">
-              <p className="font-display text-h3 font-medium">No spam yet. Every stake so far has gone back to its applicant.</p>
-            </div>
-          ) : (
-            <ol className="grid gap-3 md:grid-cols-2">
-              {data.log.map((e) => (
-                <li key={e.id} className="flex flex-col gap-4 rounded-lg border border-line bg-raised/70 p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 flex-col gap-1">
-                      <span className="font-display text-h3 font-medium text-ink">{ckb(e.amount)}</span>
-                      <span className="text-caption text-muted">Flagged {formatAgo(e.flaggedAt, now)}</span>
-                    </div>
-                    <span
-                      className={cn(
-                        'mono-label shrink-0 rounded-full px-2.5 py-1',
-                        e.forwardedToCharity ? 'bg-refunded text-refunded-ink' : 'bg-held text-held-ink',
-                      )}
-                    >
-                      {e.forwardedToCharity ? 'Sent to charity' : 'Waiting to forward'}
-                    </span>
-                  </div>
-                  <p className="truncate text-small text-muted">
-                    {titles.has(e.jobId) ? (
-                      <Link to={`/jobs/${encodeURIComponent(e.jobId)}`} className="text-ink underline-offset-4 hover:underline">
-                        {titles.get(e.jobId)}
-                      </Link>
-                    ) : (
-                      'A job that has since closed'
-                    )}
-                  </p>
-                  <HashChip value={e.paymentHash} kind="Hash" />
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
-      )}
+      <SpamLog charityAddress={s?.charityAddress ?? null} />
     </div>
   )
 }

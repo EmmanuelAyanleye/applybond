@@ -16,7 +16,7 @@ import type {
 
 // A browser-only stand-in for the API. Same contract as docs/API.md, state kept in localStorage so every tab sees the same data.
 
-const STORAGE_KEY = 'applybond-demo-v5'
+const STORAGE_KEY = 'applybond-demo-v6'
 const HOUR = 3_600_000
 
 type StoredEmployer = Employer & { passwordHash: string }
@@ -157,18 +157,35 @@ function seed(): Store {
     app('job_ba05', 'Kwame Owusu', 'expired', 118, 'Backend intern at a remittance startup.'),
   ]
 
-  const spamLog: SpamLogEntry[] = applications
-    .filter((a) => a.status === 'spam')
-    .map((a) => ({
-      id: id('spam'),
-      jobId: a.jobId,
-      applicationId: a.id,
-      amount: a.stake.amount,
-      currency: a.stake.currency,
-      paymentHash: a.stake.paymentHash,
-      flaggedAt: a.updatedAt,
-      forwardedToCharity: true,
-    }))
+  const entry = (jobId: string, title: string, company: string, amount: string, ageHours: number): SpamLogEntry => ({
+    id: id('spam'),
+    jobId,
+    jobTitle: title,
+    company,
+    amount,
+    currency: 'CKB',
+    paymentHash: `0x${randomHex(32)}`,
+    flaggedAt: iso(now - ageHours * HOUR),
+    forwardTxHash: `0x${randomHex(32)}`,
+  })
+  // Older history, including jobs that have since closed, so the log has enough to page through.
+  const past = [
+    ['job_old01', 'Customer support agent', 'Relay Commerce', '2'],
+    ['job_old02', 'Social media intern', 'Tollgate Pay', '3'],
+    ['job_fe01', 'Junior frontend developer', 'Nodeway Labs', '5'],
+    ['job_ba05', 'Backend engineer, payments', 'Relay Commerce', '8'],
+    ['job_cm02', 'Community manager', 'Lagos Chain Guild', '3'],
+  ] as const
+  const history = Array.from({ length: 26 }, (_, i) => {
+    const [jobId, title, company, amount] = past[i % past.length]
+    return entry(jobId, title, company, amount, 130 + i * 52)
+  })
+  const spamLog: SpamLogEntry[] = [
+    ...applications
+      .filter((a) => a.status === 'spam')
+      .map((a) => ({ ...entry(a.jobId, a.jobTitle, a.company, a.stake.amount, 0), paymentHash: a.stake.paymentHash, flaggedAt: a.updatedAt })),
+    ...history,
+  ].sort((a, b) => b.flaggedAt.localeCompare(a.flaggedAt))
 
   return { employers: [demo], sessionEmployerId: null, jobs, applications, spamLog, fiberDown: false }
 }
@@ -625,12 +642,13 @@ export function createFakeApi(): ApiClient {
         db().spamLog.unshift({
           id: id('spam'),
           jobId: a.jobId,
-          applicationId: a.id,
+          jobTitle: a.jobTitle,
+          company: a.company,
           amount: a.stake.amount,
           currency: a.stake.currency,
           paymentHash: a.stake.paymentHash,
           flaggedAt: iso(now),
-          forwardedToCharity: false,
+          forwardTxHash: null,
         })
       } else {
         refund(a, decision === 'accept' ? 'accepted' : 'rejected')
@@ -646,20 +664,42 @@ export function createFakeApi(): ApiClient {
       const sum = (list: StoredApplication[]) => String(list.reduce((t, a) => t + Number(a.stake.amount), 0))
       const held = db().applications.filter((a) => a.stake.state === 'held')
       const refunded = db().applications.filter((a) => a.stake.state === 'refunded')
-      const settled = db().applications.filter((a) => a.stake.state === 'settled')
+      const log = db().spamLog
       return {
         stakesHeld: { count: held.length, amount: sum(held), currency: 'CKB' },
         refunded: { count: refunded.length, amount: sum(refunded) },
-        settledToCharity: { count: settled.length, amount: sum(settled) },
+        settledToCharity: { count: log.length, amount: String(log.reduce((t, e) => t + Number(e.amount), 0)) },
         medianRefundSeconds: refunded.length ? 3.4 : null,
         charityAddress: null,
         updatedAt: iso(Date.now()),
       }
     },
 
-    async spamLog() {
+    async spamLog(query = {}) {
       await wait()
-      return structuredClone(db().spamLog)
+      const limit = Math.min(Math.max(Math.floor(query.limit ?? 20), 1), 50)
+      const start = query.cursor ? Number(query.cursor) : 0
+      if (!Number.isInteger(start) || start < 0) throw new ApiError('bad_request', 'That page link is no longer valid.', 400)
+      const since = query.since === '7d' ? 7 : query.since === '30d' ? 30 : null
+      const after = since ? Date.now() - since * 24 * HOUR : 0
+      const needle = query.hash?.trim().toLowerCase().replace(/^0x/, '') ?? ''
+      const log = db().spamLog
+      const matching = log.filter(
+        (e) =>
+          (!query.jobId || e.jobId === query.jobId) &&
+          Date.parse(e.flaggedAt) >= after &&
+          (query.status === 'waiting' ? !e.forwardTxHash : query.status === 'sent' ? !!e.forwardTxHash : true) &&
+          (!needle || e.paymentHash.toLowerCase().includes(needle) || !!e.forwardTxHash?.toLowerCase().includes(needle)),
+      )
+      const jobs = new Map<string, { id: string; title: string; company: string }>()
+      for (const e of log) if (!jobs.has(e.jobId)) jobs.set(e.jobId, { id: e.jobId, title: e.jobTitle, company: e.company })
+      const end = start + limit
+      return structuredClone({
+        entries: matching.slice(start, end),
+        nextCursor: end < matching.length ? String(end) : null,
+        total: matching.length,
+        jobs: [...jobs.values()].sort((a, b) => a.title.localeCompare(b.title)),
+      })
     },
   }
 }

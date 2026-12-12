@@ -91,15 +91,41 @@ export type Stats = {
   updatedAt: string
 }
 
+// Public record of a kept stake. Nothing in it identifies the applicant.
 export type SpamLogEntry = {
   id: string
   jobId: string
-  applicationId: string
+  jobTitle: string
+  company: string
   amount: string
   currency: Currency
+  // Proves the hold invoice was settled.
   paymentHash: string
   flaggedAt: string
-  forwardedToCharity: boolean
+  // Proves the amount reached the charity address; null until it's forwarded.
+  forwardTxHash: string | null
+}
+
+export const spamWindows = ['7d', '30d', 'all'] as const
+export const spamStatuses = ['all', 'waiting', 'sent'] as const
+
+export type SpamLogQuery = {
+  cursor?: string
+  limit?: number
+  jobId?: string
+  since?: (typeof spamWindows)[number]
+  status?: (typeof spamStatuses)[number]
+  // Matches a payment hash or forwarding hash, in full or in part.
+  hash?: string
+}
+
+export type SpamLogPage = {
+  entries: SpamLogEntry[]
+  nextCursor: string | null
+  // How many entries match the filters, across all pages.
+  total: number
+  // Every job that appears in the log, for the job filter.
+  jobs: { id: string; title: string; company: string }[]
 }
 
 export type SignupInput = { name: string; email: string; password: string; company: string }
@@ -152,5 +178,5 @@ export type ApiClient = {
   decide(applicationId: string, decision: Decision, reason?: string): Promise<Application>
 
   stats(): Promise<Stats>
-  spamLog(): Promise<SpamLogEntry[]>
+  spamLog(query?: SpamLogQuery): Promise<SpamLogPage>
 }
