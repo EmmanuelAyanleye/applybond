@@ -35,6 +35,11 @@ export const unknownRoute: RequestHandler = (_req, _res, next) => next(notFound(
 
 type ParserError = Error & { type?: string; status?: number }
 
+const isClientError = (err: unknown) => {
+  const status = (err as ParserError)?.status
+  return typeof status === 'number' && status >= 400 && status < 500
+}
+
 // Every failure leaves the server in the one documented shape: { error: { code, message } }.
 export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, _next) => {
   let failure: HttpError
@@ -43,8 +48,9 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, _next)
   else if ((err as ParserError)?.type === 'entity.parse.failed') failure = badRequest("The request body isn't valid JSON.")
   else if ((err as ParserError)?.type === 'encoding.unsupported' || (err as ParserError)?.type === 'charset.unsupported')
     failure = new HttpError(415, 'bad_request', 'Send the request body as UTF-8 JSON.')
-  // Any other problem reading the request (cancelled upload, wrong length) is the client's, not ours.
-  else if ((err as ParserError)?.type && ((err as ParserError).status ?? 500) < 500) failure = badRequest('Check what you sent.')
+  // Any other problem with the request itself (a cancelled upload, a wrong length, a path with a broken %-escape
+  // like /jobs/%) is the client's, not ours, so it isn't logged as a crash.
+  else if (isClientError(err)) failure = badRequest('Check what you sent.')
   else {
     // Unexpected: log what helps debugging, but never the body (it can hold passwords) and never send the stack.
     console.error(`[${new Date().toISOString()}] ${req.method} ${req.path}`, err)
