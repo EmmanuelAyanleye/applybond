@@ -24,7 +24,10 @@ const headlines: Record<ApplicationStatus, { title: string; body: string }> = {
   closed: { title: 'The job closed', body: 'The employer closed the role before deciding, so your stake was returned.' },
   expired: { title: 'No reply in time', body: "The review window ended without a decision. Your stake came back automatically." },
   spam: { title: 'Marked as spam', body: 'The employer flagged this application as spam, so the stake went to the public charity address.' },
-  abandoned: { title: 'Stake never paid', body: "The invoice expired before it was paid. Nothing was taken from your wallet." },
+  abandoned: {
+    title: 'Stake never paid',
+    body: 'The invoice expired, or the job closed, before it was paid. Nothing was taken from your wallet.',
+  },
 }
 
 // A status this version doesn't know (a newer server) gets a neutral line instead of a crash.
