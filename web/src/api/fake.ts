@@ -447,7 +447,7 @@ export function createFakeApi(): ApiClient {
     async updateLogo(logo) {
       await wait()
       const me = currentEmployer()
-      if (logo !== null && (logo.length > MAX_LOGO_CHARS || !LOGO.test(logo))) {
+      if (logo !== null && (typeof logo !== 'string' || logo.length > MAX_LOGO_CHARS || !LOGO.test(logo))) {
         throw new ApiError('bad_request', 'Upload a PNG, JPEG or WebP image.', 400)
       }
       me.logoUrl = logo
@@ -458,10 +458,13 @@ export function createFakeApi(): ApiClient {
     async changePassword(input) {
       await wait()
       const me = currentEmployer()
-      if (me.passwordHash !== (await hashPassword(me.email, input.currentPassword ?? ''))) {
+      if (typeof input?.currentPassword !== 'string' || typeof input.newPassword !== 'string') {
+        throw new ApiError('bad_request', 'Enter your current and new password.', 400)
+      }
+      if (me.passwordHash !== (await hashPassword(me.email, input.currentPassword))) {
         throw new ApiError('bad_request', 'Your current password is wrong.', 400)
       }
-      if ((input.newPassword ?? '').length < 10) throw new ApiError('bad_request', 'Use at least 10 characters for your password.', 400)
+      if (input.newPassword.length < 10) throw new ApiError('bad_request', 'Use at least 10 characters for your password.', 400)
       if (input.newPassword === input.currentPassword) throw new ApiError('bad_request', 'Pick a password you are not using now.', 400)
       me.passwordHash = await hashPassword(me.email, input.newPassword)
       save()

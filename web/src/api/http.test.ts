@@ -111,6 +111,14 @@ describe('CSRF', () => {
     expect(calls.filter((c) => c.path === '/auth/csrf')).toHaveLength(2)
   })
 
+  it('sends the token on PATCH too', async () => {
+    route = (r) => (r.path === '/auth/csrf' ? csrfRoute() : json(200, { employer: { id: 'e1' } }))
+    const api = await client()
+    await api.updateProfile({ name: 'A', company: 'B' })
+    const patch = calls.find((c) => c.method === 'PATCH')
+    expect(patch?.headers['X-CSRF-Token']).toBe('tok-1')
+  })
+
   it('sends no token on reads', async () => {
     route = () => json(200, { jobs: [] })
     const api = await client()
@@ -164,6 +172,19 @@ describe('requests', () => {
     route = () => ({ status: 401, body: 'Unauthorized', type: 'text/plain' })
     const api = await client()
     await expect(api.me()).resolves.toBeNull()
+  })
+
+  it('announces a lost session, but not a wrong password', async () => {
+    const target = new EventTarget()
+    vi.stubGlobal('window', target)
+    let ended = 0
+    target.addEventListener('applybond:session-ended', () => ended++)
+    route = (r) => (r.path === '/auth/csrf' ? csrfRoute() : json(401, { error: { code: 'unauthorized', message: 'Log in' } }))
+    const api = await client()
+    await failure(api.login({ email: 'a', password: 'b' }))
+    expect(ended).toBe(0)
+    await failure(api.myJobs())
+    expect(ended).toBe(1)
   })
 
   it('URL-encodes ids', async () => {

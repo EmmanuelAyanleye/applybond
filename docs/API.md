@@ -56,8 +56,15 @@ A wrong tracking token answers `404`, the same as a missing application, so nobo
 | `POST /auth/login` | `{ email, password }` | `{ employer }` and starts a session |
 | `POST /auth/logout` | | empty, ends the session |
 | `GET /auth/me` | | `{ employer }`, or `401` when signed out |
+| `PATCH /employer/me` | `{ name, company }` | `{ employer }` |
+| `POST /auth/password` | `{ currentPassword, newPassword }` | empty; the session stays signed in |
+| `POST /employer/logo` | `{ logo }`, a data URL or `null` to remove it | `{ employer }` |
 
-`employer` = `{ id, name, email, company }`. Emails are compared in lower case. Passwords are at least 10 characters.
+`employer` = `{ id, name, email, company, logoUrl }`. Emails are compared in lower case. Passwords are at least 10 characters, and a new password must differ from the current one. The email can't be changed yet.
+
+Logos: the app crops the image to 256 × 256 and sends it as a `data:image/png`, `jpeg` or `webp` base64 URL under 200,000 characters. The server checks the type and size again, refuses anything else (SVG can carry scripts), re-encodes it, and stores it. `logoUrl` is then a cacheable URL the server serves itself, not the data again, so the job list doesn't download the same logo once per job.
+
+Any `401` other than a wrong password at log in means the session is gone, and the app treats the employer as signed out.
 
 ### Jobs
 
@@ -67,9 +74,10 @@ A wrong tracking token answers `404`, the same as a missing application, so nobo
 | `GET /jobs/:jobId` | anyone | | `{ job }`, open or closed |
 | `GET /employer/jobs` | employer | | `{ jobs }`, their own, open and closed |
 | `POST /jobs` | employer | `{ title, company, description, location, field, type, workplace, stake, reviewWindowHours, contactRequired }` | `{ job }` |
+| `PATCH /jobs/:jobId` | owner | the same body as `POST /jobs` | `{ job }` |
 | `POST /jobs/:jobId/close` | owner | | `{ job, refunded }`, where `refunded` = stakes returned |
 
-`job` = `{ id, title, company, description, location, field, type, workplace, stake, reviewWindowHours, contactRequired, status, responseRate, applications, createdAt }`.
+`job` = `{ id, title, company, description, location, field, type, workplace, stake, reviewWindowHours, contactRequired, status, responseRate, applications, createdAt, logoUrl }`, where `logoUrl` is the posting employer's logo or `null`.
 
 - `field` is one of `engineering`, `design`, `product`, `community`, `marketing`, `writing`, `operations`.
 - `type` is `full_time`, `part_time`, `contract` or `internship`. `workplace` is `remote`, `hybrid` or `onsite`.
@@ -78,6 +86,8 @@ A wrong tracking token answers `404`, the same as a missing application, so nobo
 - `status` is `open` or `closed`.
 - `applications` counts only applications whose stake was paid.
 - `responseRate` is the share of finished applications the employer answered before the window ran out, from 0 to 1, or `null` before any finished.
+
+Editing (`PATCH`) is for open jobs only. Once anyone has paid to apply, the stake, review window and contact rule are locked, because applicants agreed to them; changing them answers `409 invalid_state`. Text, field, type and workplace can always change.
 
 Closing a job cancels every held stake on it, which refunds them, and stops new applications.
 
