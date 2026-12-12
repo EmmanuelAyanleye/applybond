@@ -5,12 +5,24 @@ export type Money = { amount: string; currency: Currency }
 
 export type JobStatus = 'open' | 'closed'
 
+export const jobFields = ['engineering', 'design', 'product', 'community', 'marketing', 'writing', 'operations'] as const
+export type JobField = (typeof jobFields)[number]
+
+export const jobTypes = ['full_time', 'part_time', 'contract', 'internship'] as const
+export type JobType = (typeof jobTypes)[number]
+
+export const workplaces = ['remote', 'hybrid', 'onsite'] as const
+export type Workplace = (typeof workplaces)[number]
+
 export type Job = {
   id: string
   title: string
   company: string
   description: string
   location: string
+  field: JobField
+  type: JobType
+  workplace: Workplace
   stake: Money
   reviewWindowHours: number
   status: JobStatus
@@ -88,6 +100,9 @@ export type CreateJobInput = {
   company: string
   description: string
   location: string
+  field: JobField
+  type: JobType
+  workplace: Workplace
   stake: Money
   reviewWindowHours: number
 }

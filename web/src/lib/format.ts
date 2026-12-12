@@ -21,3 +21,18 @@ export function formatRemaining(ms: number) {
   if (hours > 0) return `${hours}h ${mins % 60}m`
   return `${Math.max(mins, 1)}m`
 }
+
+export function formatAgo(isoDate: string, now = Date.now()) {
+  const mins = Math.max(0, Math.round((now - Date.parse(isoDate)) / 60_000))
+  if (!Number.isFinite(mins)) return ''
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins}m ago`
+  const hours = Math.round(mins / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.round(hours / 24)
+  return days < 30 ? `${days}d ago` : new Date(isoDate).toLocaleDateString()
+}
+
+export function formatPercent(ratio: number) {
+  return `${Math.round(ratio * 100)}%`
+}

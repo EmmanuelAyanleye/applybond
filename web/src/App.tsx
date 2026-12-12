@@ -2,13 +2,17 @@ import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-rou
 import { Layout } from './components/layout/Layout'
 import { ComingSoon } from './pages/ComingSoon'
 import { Home } from './pages/Home'
+import { JobBoard } from './pages/JobBoard'
+import { JobPage } from './pages/JobPage'
 import { Kit } from './pages/Kit'
 import { NotFound } from './pages/NotFound'
 import { RouteError } from './pages/RouteError'
 
 const routes: RouteObject[] = [
   { index: true, element: <Home /> },
-  { path: 'jobs', element: <ComingSoon title="Jobs" /> },
+  { path: 'jobs', element: <JobBoard /> },
+  { path: 'jobs/:jobId', element: <JobPage /> },
+  { path: 'jobs/:jobId/apply', element: <ComingSoon title="Apply" /> },
   { path: 'stats', element: <ComingSoon title="Stats and spam log" /> },
   { path: 'login', element: <ComingSoon title="Log in" /> },
   { path: 'signup', element: <ComingSoon title="Create an employer account" /> },
