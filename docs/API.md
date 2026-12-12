@@ -152,7 +152,7 @@ Public, no login. Nothing here identifies an applicant.
 
 An entry = `{ id, jobId, jobTitle, company, amount, currency, paymentHash, flaggedAt, forwardTxHash }`. `paymentHash` proves the hold invoice was settled; `forwardTxHash` proves the amount reached the charity address, and is `null` until it's forwarded. Entries carry no application id, name or contact detail.
 
-Spam stakes go to charity in full; ApplyBond keeps none. The server forwards settled amounts to the charity address on a schedule and records the forwarding transaction on each entry. The log needs an index on the flagged time, since it only grows.
+Spam stakes go to charity in full; ApplyBond keeps none. The server forwards settled amounts to the charity address in on-chain CKB transfers and records the transfer on each entry. A CKB transfer can't be smaller than 61 CKB, so stakes wait until at least that much is due and then go together. `forwardTxHash` is set only once the transfer is committed on chain. The log needs an index on the flagged time, since it only grows.
 
 ## Statuses and what happens to the stake
 

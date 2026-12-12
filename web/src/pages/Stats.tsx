@@ -80,10 +80,15 @@ export function Stats() {
           <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Tile label="Locked right now" value={ckb(s.stakesHeld.amount)} note={`${s.stakesHeld.count} stakes waiting on a decision`} tone="held" />
             <Tile label="Back with applicants" value={ckb(s.refunded.amount)} note={`${s.refunded.count} stakes refunded`} tone="brand" />
-            <Tile label="Sent to charity" value={ckb(s.settledToCharity.amount)} note={`${s.settledToCharity.count} spam applications`} tone="spam" />
+            <Tile
+              label="Kept for charity"
+              value={ckb(s.settledToCharity.amount)}
+              note={`${s.settledToCharity.count} spam ${s.settledToCharity.count === 1 ? 'application' : 'applications'}, sent on chain in batches of 61 CKB or more`}
+              tone="spam"
+            />
             <Tile
               label="Typical refund time"
-              value={s.medianRefundSeconds === null ? '–' : `${s.medianRefundSeconds.toFixed(1)}s`}
+              value={s.medianRefundSeconds === null ? '–' : s.medianRefundSeconds < 1 ? 'Under 1s' : `${s.medianRefundSeconds.toFixed(1)}s`}
               note="From the decision to the stake being free again"
             />
           </dl>
