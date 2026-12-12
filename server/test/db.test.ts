@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -89,6 +89,18 @@ describe('migrations', () => {
     const file = openDb(join(dir, 'nested', 'test.db'))
     expect(migrate(file)).toEqual(['001_initial.sql'])
     expect(file.prepare('PRAGMA journal_mode').get()).toEqual({ journal_mode: 'wal' })
+    file.close()
+    rmSync(dir, { recursive: true })
+  })
+
+  it('keeps the database files private, even in a folder others can read', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'applybond-'))
+    chmodSync(dir, 0o755)
+    const path = join(dir, 'app.db')
+    const file = openDb(path)
+    migrate(file)
+    file.exec("INSERT INTO schema_migrations (version, name, applied_at) VALUES (999, 'x', 0)")
+    for (const f of [path, `${path}-wal`, `${path}-shm`]) expect(statSync(f).mode & 0o777).toBe(0o600)
     file.close()
     rmSync(dir, { recursive: true })
   })

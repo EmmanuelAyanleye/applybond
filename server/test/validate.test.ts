@@ -38,6 +38,9 @@ describe('a route using parse', () => {
     app.get('/boom', () => {
       throw new Error('database password is hunter2')
     })
+    app.get('/items/:id', (req, res) => {
+      res.json({ id: req.params.id })
+    })
     app.use(errorHandler)
     const server = app.listen(0)
     await new Promise<void>((r) => server.once('listening', () => r()))
@@ -55,6 +58,17 @@ describe('a route using parse', () => {
     const text = await boom.text()
     expect(JSON.parse(text)).toEqual({ error: { code: 'server_error', message: 'Something went wrong on our side. Please try again.' } })
     expect(text).not.toContain('hunter2')
+
+    // A broken %-escape in the path is the client's mistake: 400, and nothing logged as a crash.
+    let logged = 0
+    console.error = () => {
+      logged++
+    }
+    for (const path of ['/items/%', '/items/%E0%A4%A']) {
+      expect(await (await fetch(`${base}${path}`)).json()).toEqual({ error: { code: 'bad_request', message: 'Check what you sent.' } })
+    }
+    console.error = original
+    expect(logged).toBe(0)
 
     server.close()
   })

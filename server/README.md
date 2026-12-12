@@ -51,7 +51,7 @@ Every request to `/api` passes through, in order:
 2. the origin check
 3. rate limits (all requests, then writes)
 4. a JSON-only check on writes
-5. a 16 kB body limit
+5. a 64 kB body limit
 6. the route
 7. the error handler
 
