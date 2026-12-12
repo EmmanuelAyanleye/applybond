@@ -1,4 +1,5 @@
-export type Currency = 'CKB' | 'SUSD'
+// CKB only for now. A second currency needs per-currency averages, filters and sorting first.
+export type Currency = 'CKB'
 
 // Amounts travel as strings so nothing gets rounded on the way.
 export type Money = { amount: string; currency: Currency }

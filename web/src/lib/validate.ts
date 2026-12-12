@@ -16,7 +16,8 @@ export function isWebUrl(value: string) {
 }
 
 const email = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
-const handle = /^@?[A-Za-z0-9_]{5,32}$/
+// Telegram usernames: 5 to 32 characters, starting with a letter.
+const handle = /^@?[A-Za-z][A-Za-z0-9_]{4,31}$/
 
 export function validateApplication(input: ApplyInput, rule: ContactRule) {
   const errors: Partial<Record<keyof ApplyInput, string>> = {}
@@ -33,10 +34,10 @@ export function validateApplication(input: ApplyInput, rule: ContactRule) {
   else if (mail && (mail.length > LIMITS.email || !email.test(mail))) errors.email = 'Use an email address like ada@example.com.'
 
   if (!tg && needsTelegram(rule)) errors.telegram = 'This employer needs your Telegram handle.'
-  else if (tg && !handle.test(tg)) errors.telegram = 'Use a Telegram handle like @ada_dev (5 to 32 letters, numbers or _).'
+  else if (tg && !handle.test(tg)) errors.telegram = 'Use a Telegram handle like @ada_dev: 5 to 32 letters, numbers or _, starting with a letter.'
 
   if (!cvUrl) errors.cvUrl = 'Add a link to your CV or portfolio.'
-  else if (cvUrl.length > LIMITS.cvUrl || !isWebUrl(cvUrl)) errors.cvUrl = 'Use a full web link starting with https://'
+  else if (cvUrl.length > LIMITS.cvUrl || !isWebUrl(cvUrl)) errors.cvUrl = 'Use a full web link starting with http:// or https://'
 
   if (!note) errors.note = 'Tell the employer why you want this role.'
   else if (note.length > LIMITS.note) errors.note = `Keep it under ${LIMITS.note} characters.`
