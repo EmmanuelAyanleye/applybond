@@ -1,7 +1,8 @@
 import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router'
 import { Layout } from './components/layout/Layout'
+import { RequireEmployer } from './components/auth/RequireEmployer'
+import { EmployerLayout } from './components/employer/EmployerLayout'
 import { ComingSoon } from './pages/ComingSoon'
-import { Apply } from './pages/Apply'
 import { Home } from './pages/Home'
 import { JobBoard } from './pages/JobBoard'
 import { JobPage } from './pages/JobPage'
@@ -9,19 +10,33 @@ import { Kit } from './pages/Kit'
 import { MyApplications } from './pages/MyApplications'
 import { NotFound } from './pages/NotFound'
 import { RouteError } from './pages/RouteError'
-import { Tracker } from './pages/Tracker'
 
+// Pages only some visitors need (applying, tracking, the employer area) load on demand.
 const routes: RouteObject[] = [
   { index: true, element: <Home /> },
   { path: 'jobs', element: <JobBoard /> },
   { path: 'jobs/:jobId', element: <JobPage /> },
-  { path: 'jobs/:jobId/apply', element: <Apply /> },
+  { path: 'jobs/:jobId/apply', lazy: () => import('./pages/Apply').then((m) => ({ Component: m.Apply })) },
   { path: 'applications', element: <MyApplications /> },
-  { path: 'applications/:applicationId', element: <Tracker /> },
+  { path: 'applications/:applicationId', lazy: () => import('./pages/Tracker').then((m) => ({ Component: m.Tracker })) },
   { path: 'stats', element: <ComingSoon title="Stats and spam log" /> },
-  { path: 'login', element: <ComingSoon title="Log in" /> },
-  { path: 'signup', element: <ComingSoon title="Create an employer account" /> },
-  { path: 'dashboard/jobs/new', element: <ComingSoon title="Post a job" /> },
+  { path: 'login', lazy: () => import('./pages/employer/Login').then((m) => ({ Component: m.Login })) },
+  { path: 'signup', lazy: () => import('./pages/employer/Signup').then((m) => ({ Component: m.Signup })) },
+  {
+    path: 'dashboard',
+    element: (
+      <RequireEmployer>
+        <EmployerLayout />
+      </RequireEmployer>
+    ),
+    children: [
+      { index: true, lazy: () => import('./pages/employer/Dashboard').then((m) => ({ Component: m.Dashboard })) },
+      { path: 'jobs/new', lazy: () => import('./pages/employer/PostJob').then((m) => ({ Component: m.PostJob })) },
+      { path: 'jobs/:jobId', element: <ComingSoon title="Review applications" /> },
+      { path: 'jobs/:jobId/edit', lazy: () => import('./pages/employer/EditJob').then((m) => ({ Component: m.EditJob })) },
+      { path: 'account', lazy: () => import('./pages/employer/Account').then((m) => ({ Component: m.Account })) },
+    ],
+  },
 ]
 
 if (import.meta.env.DEV) routes.push({ path: 'kit', element: <Kit /> })

@@ -2,13 +2,15 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { Link, type LinkProps } from 'react-router'
 import { cn } from '../../lib/cn'
 
-type Variant = 'primary' | 'secondary' | 'danger'
+type Variant = 'primary' | 'secondary' | 'danger' | 'leave'
 type Size = 'sm' | 'md' | 'lg'
 
 const variants: Record<Variant, string> = {
   primary: 'bg-brand text-on-brand shadow-glow-sm hover:shadow-glow hover:brightness-105',
   secondary: 'bg-surface/60 text-ink border border-line hover:border-line-strong hover:bg-raised',
   danger: 'bg-danger text-on-danger hover:brightness-110',
+  // Softer than danger: for leaving (log out), not destroying.
+  leave: 'border border-spam-ink/50 bg-spam/20 text-spam-ink hover:border-spam-ink hover:bg-spam/50',
 }
 
 const sizes: Record<Size, string> = {

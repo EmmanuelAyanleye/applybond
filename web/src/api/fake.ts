@@ -1,3 +1,4 @@
+import { SESSION_ENDED } from './session'
 import { ApiError } from './errors'
 import { contactRules, jobFields, jobTypes, workplaces } from './types'
 import type {
@@ -20,7 +21,8 @@ const HOUR = 3_600_000
 
 type StoredEmployer = Employer & { passwordHash: string }
 type StoredApplication = Application & { trackingToken: string; ownerId: string }
-type StoredJob = Job & { ownerId: string }
+// The logo is read from the owner each time, so changing it updates every job.
+type StoredJob = Omit<Job, 'logoUrl'> & { ownerId: string }
 
 type Store = {
   employers: StoredEmployer[]
@@ -55,6 +57,7 @@ function seed(): Store {
     company: 'Nodeway Labs',
     // Hash of demo@applybond.test with the password demo-password.
     passwordHash: '9a73d06b04ecb265437bd968ebe258e6477a4bfb6d84eb9fb2a5a2a5e375d2cb',
+    logoUrl: null,
   }
   type Seed = Pick<Job, 'id' | 'title' | 'company' | 'location' | 'field' | 'type' | 'workplace' | 'description'> & {
     contact?: ContactRule
@@ -225,6 +228,19 @@ function tick() {
   save()
 }
 
+// Older demo data has no logo field, so it reads as no logo.
+function publicEmployer(e: StoredEmployer): Employer {
+  const { passwordHash: _h, ...rest } = e
+  return { ...rest, logoUrl: rest.logoUrl ?? null }
+}
+
+// Only small raster images: SVG can carry scripts, and anything big would bloat every job list.
+const LOGO = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/
+const MAX_LOGO_CHARS = 200_000
+
+const paidApplications = (jobId: string) =>
+  db().applications.filter((a) => a.jobId === jobId && a.stake.state !== 'unpaid').length
+
 function publicJob(j: StoredJob): Job {
   const apps = db().applications.filter((a) => a.jobId === j.id && a.stake.state !== 'unpaid')
   const finished = apps.filter((a) => a.status !== 'held' && a.status !== 'withdrawn' && a.status !== 'closed')
@@ -232,6 +248,7 @@ function publicJob(j: StoredJob): Job {
   const { ownerId: _owner, ...rest } = j
   return {
     ...rest,
+    logoUrl: db().employers.find((e) => e.id === j.ownerId)?.logoUrl ?? null,
     applications: apps.length,
     responseRate: finished.length ? answered.length / finished.length : null,
   }
@@ -244,7 +261,11 @@ function publicApplication(a: StoredApplication): Application {
 
 function currentEmployer(): StoredEmployer {
   const e = db().employers.find((x) => x.id === db().sessionEmployerId)
-  if (!e) throw new ApiError('unauthorized', 'Log in to continue.', 401)
+  if (!e) {
+    // Same as the real client: logging out in another tab ends the session here too.
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_ENDED))
+    throw new ApiError('unauthorized', 'Log in to continue.', 401)
+  }
   return e
 }
 
@@ -364,12 +385,12 @@ export function createFakeApi(): ApiClient {
         company: required(input.company, 'Company', 80),
         email,
         passwordHash: await hashPassword(email, input.password),
+        logoUrl: null,
       }
       db().employers.push(employer)
       db().sessionEmployerId = employer.id
       save()
-      const { passwordHash: _h, ...pub } = employer
-      return pub
+      return publicEmployer(employer)
     },
 
     async login(input) {
@@ -381,22 +402,53 @@ export function createFakeApi(): ApiClient {
       }
       db().sessionEmployerId = e.id
       save()
-      const { passwordHash: _h, ...pub } = e
-      return pub
+      return publicEmployer(e)
     },
 
     async logout() {
-      await wait()
+      // Recorded before the fake delay: a real server has the request as soon as it's sent.
       db().sessionEmployerId = null
       save()
+      await wait()
     },
 
     async me() {
       await wait()
       const e = db().employers.find((x) => x.id === db().sessionEmployerId)
       if (!e) return null
-      const { passwordHash: _h, ...pub } = e
-      return pub
+      return publicEmployer(e)
+    },
+
+    async updateProfile(input) {
+      await wait()
+      const me = currentEmployer()
+      me.name = required(input.name, 'Name', 80)
+      me.company = required(input.company, 'Company', 80)
+      save()
+      return publicEmployer(me)
+    },
+
+    async updateLogo(logo) {
+      await wait()
+      const me = currentEmployer()
+      if (logo !== null && (logo.length > MAX_LOGO_CHARS || !LOGO.test(logo))) {
+        throw new ApiError('bad_request', 'Upload a PNG, JPEG or WebP image.', 400)
+      }
+      me.logoUrl = logo
+      save()
+      return publicEmployer(me)
+    },
+
+    async changePassword(input) {
+      await wait()
+      const me = currentEmployer()
+      if (me.passwordHash !== (await hashPassword(me.email, input.currentPassword ?? ''))) {
+        throw new ApiError('bad_request', 'Your current password is wrong.', 400)
+      }
+      if ((input.newPassword ?? '').length < 10) throw new ApiError('bad_request', 'Use at least 10 characters for your password.', 400)
+      if (input.newPassword === input.currentPassword) throw new ApiError('bad_request', 'Pick a password you are not using now.', 400)
+      me.passwordHash = await hashPassword(me.email, input.newPassword)
+      save()
     },
 
     async listJobs() {
@@ -446,6 +498,36 @@ export function createFakeApi(): ApiClient {
         ownerId: me.id,
       }
       db().jobs.push(job)
+      save()
+      return publicJob(job)
+    },
+
+    async updateJob(jobId, input) {
+      await wait()
+      const job = ownedJob(jobId)
+      if (job.status !== 'open') throw new ApiError('invalid_state', 'Closed jobs can no longer be edited.', 409)
+      validateJob(input)
+      const amount = String(Number(input.stake.amount))
+      const termsChanged =
+        amount !== job.stake.amount ||
+        input.stake.currency !== job.stake.currency ||
+        input.reviewWindowHours !== job.reviewWindowHours ||
+        input.contactRequired !== job.contactRequired
+      if (termsChanged && paidApplications(job.id) > 0) {
+        throw new ApiError('invalid_state', 'The stake, review window and contact details are locked once people have applied.', 409)
+      }
+      Object.assign(job, {
+        title: required(input.title, 'Title', 120),
+        company: required(input.company, 'Company', 80),
+        description: required(input.description, 'Description', 5000),
+        location: required(input.location, 'Location', 80),
+        field: input.field,
+        type: input.type,
+        workplace: input.workplace,
+        stake: { amount, currency: input.stake.currency },
+        reviewWindowHours: input.reviewWindowHours,
+        contactRequired: input.contactRequired,
+      })
       save()
       return publicJob(job)
     },

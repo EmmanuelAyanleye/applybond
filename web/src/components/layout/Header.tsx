@@ -1,8 +1,11 @@
 import { useEffect, useId, useState } from 'react'
-import { Link, NavLink } from 'react-router'
+import { Link, NavLink, useNavigate } from 'react-router'
+import { useAuth } from '../../api/auth'
 import { useHealth } from '../../api/useHealth'
 import { cn } from '../../lib/cn'
 import { ButtonLink } from '../ui/Button'
+import { employerLinks } from '../../lib/employer'
+import { AccountMenu } from './AccountMenu'
 import { HashLink } from './HashLink'
 import { Logo } from '../ui/Logo'
 import { NodeStatus } from '../ui/NodeStatus'
@@ -28,6 +31,9 @@ const mobileItem = (isActive: boolean) =>
 export function Header() {
   const [open, setOpen] = useState(false)
   const health = useHealth()
+  const { status: auth, logout } = useAuth()
+  const navigate = useNavigate()
+  const signedIn = auth === 'in'
   const status =
     health.status === 'checking' ? null : (
       <NodeStatus
@@ -73,14 +79,21 @@ export function Header() {
 
         <div className="flex items-center gap-2">
           {status && <span className="mr-2 hidden xl:block">{status}</span>}
-          <span className="hidden sm:contents">
-            <ButtonLink to="/login" variant="secondary" size="sm">
-              Log in
-            </ButtonLink>
-          </span>
+          {!signedIn && (
+            <span className="hidden sm:contents">
+              <ButtonLink to="/login" variant="secondary" size="sm">
+                Log in
+              </ButtonLink>
+            </span>
+          )}
           <ButtonLink to="/dashboard/jobs/new" size="sm" onClick={close}>
             Post a job
           </ButtonLink>
+          {signedIn && (
+            <span className="hidden sm:block">
+              <AccountMenu />
+            </span>
+          )}
           <button
             type="button"
             className="inline-flex size-9 items-center justify-center rounded-md border border-line text-ink transition hover:border-line-strong lg:hidden"
@@ -118,11 +131,33 @@ export function Header() {
               </NavLink>
             ),
           )}
-          <div className="mt-2 flex flex-col sm:hidden">
-            <ButtonLink to="/login" variant="secondary" onClick={close}>
-              Log in
-            </ButtonLink>
-          </div>
+          {signedIn ? (
+            <div className="mt-2 flex flex-col gap-1 border-t border-line pt-3 sm:hidden">
+              <span className="mono-label px-3 pb-1 text-chain">Employer</span>
+              {employerLinks.map((l) => (
+                <NavLink key={l.to} to={l.to} end onClick={close} className={({ isActive }) => mobileItem(isActive)}>
+                  {l.label}
+                </NavLink>
+              ))}
+              <button
+                type="button"
+                onClick={async () => {
+                  close()
+                  navigate('/')
+                  await logout()
+                }}
+                className={cn(mobileItem(false), 'text-left text-spam-ink hover:bg-spam/40 hover:text-spam-ink')}
+              >
+                Log out
+              </button>
+            </div>
+          ) : (
+            <div className="mt-2 flex flex-col sm:hidden">
+              <ButtonLink to="/login" variant="secondary" onClick={close}>
+                Log in
+              </ButtonLink>
+            </div>
+          )}
         </nav>
       </div>
     </header>

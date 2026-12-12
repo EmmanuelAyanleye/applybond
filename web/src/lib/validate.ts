@@ -1,4 +1,4 @@
-import type { ApplyInput, ContactRule } from '../api/types'
+import type { ApplyInput, ContactRule, CreateJobInput } from '../api/types'
 
 export const LIMITS = { name: 80, email: 120, telegram: 33, cvUrl: 500, note: 2000 } as const
 
@@ -41,5 +41,27 @@ export function validateApplication(input: ApplyInput, rule: ContactRule) {
   if (!note) errors.note = 'Tell the employer why you want this role.'
   else if (note.length > LIMITS.note) errors.note = `Keep it under ${LIMITS.note} characters.`
 
+  return errors
+}
+
+export const JOB_LIMITS = { title: 120, company: 80, location: 80, description: 5000, maxStake: 1000 } as const
+
+export type JobErrors = Partial<Record<'title' | 'company' | 'location' | 'description' | 'stake', string>>
+
+export function validateJob(input: CreateJobInput) {
+  const errors: JobErrors = {}
+  const text = (key: 'title' | 'company' | 'location' | 'description', empty: string) => {
+    const v = input[key].trim()
+    if (!v) errors[key] = empty
+    else if (v.length > JOB_LIMITS[key]) errors[key] = `Keep it under ${JOB_LIMITS[key]} characters.`
+  }
+  text('title', 'Give the role a title.')
+  text('company', 'Enter the company name.')
+  text('location', 'Say where, or which time zones, for example Remote, Africa.')
+  text('description', 'Describe the role in a few lines.')
+  const amount = input.stake.amount.trim()
+  // CKB has 8 decimal places, so anything finer can't be paid.
+  if (!/^\d+(\.\d{1,8})?$/.test(amount) || Number(amount) <= 0) errors.stake = 'Enter a stake above 0, for example 5.'
+  else if (Number(amount) > JOB_LIMITS.maxStake) errors.stake = `Keep the stake at ${JOB_LIMITS.maxStake} CKB or less.`
   return errors
 }
