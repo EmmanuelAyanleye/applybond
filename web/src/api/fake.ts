@@ -337,7 +337,7 @@ function webUrl(value: string) {
 }
 
 // Letters, digits and . _ % + - only, so an address can't carry ?subject= or &body= into a mailto: link.
-const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/
+const EMAIL = /^[A-Za-z0-9_+'-]+(\.[A-Za-z0-9_+'-]+)*@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+([A-Za-z]{2,63}|xn--[A-Za-z0-9-]{1,59})$/
 // Telegram usernames: 5 to 32 characters, starting with a letter.
 const TELEGRAM = /^@?[A-Za-z][A-Za-z0-9_]{4,31}$/
 
@@ -596,7 +596,7 @@ export function createFakeApi(): ApiClient {
       }
       job.status = 'closed'
       save()
-      return { job: publicJob(job), refunded }
+      return { job: publicJob(job), refunded, pending: 0 }
     },
 
     async apply(jobId, input) {
