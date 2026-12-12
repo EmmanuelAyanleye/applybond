@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { sweep } from '../src/applications.ts'
 import { noFiberNode, type FiberClient } from '../src/fiber.ts'
 import { fromShannons, toShannons } from '../src/money.ts'
 import { client, errorOf, startServer } from './helpers.ts'
@@ -8,6 +9,7 @@ const cancelled: string[] = []
 let fiberUp = true
 const fiber: FiberClient = {
   ...noFiberNode,
+  invoiceStatus: async (hash) => (fiberUp ? (cancelled.includes(hash) ? 'cancelled' : 'received') : noFiberNode.invoiceStatus(hash)),
   cancelInvoice: async (hash) => {
     if (!fiberUp) return noFiberNode.cancelInvoice(hash)
     cancelled.push(hash)
@@ -236,17 +238,16 @@ describe('closing', () => {
     expect(await errorOf(await c.post(`/api/jobs/${job.id}/close`))).toMatchObject({ status: 409, code: 'invalid_state' })
   })
 
-  it('stays open with a clear error when Fiber is down and stakes are held', async () => {
+  it('closes even while Fiber is down, and returns the stakes once the node is back', async () => {
     const { c } = await employer()
     const job = await posted(c)
-    application(job.id, 'held', 'held')
+    const hash = application(job.id, 'held', 'held')
     fiberUp = false
     const res = await c.post(`/api/jobs/${job.id}/close`)
+    expect(await res.json()).toMatchObject({ job: { status: 'closed' }, refunded: 0, pending: 1 })
+    expect(s.db.prepare('SELECT status FROM applications WHERE payment_hash = ?').get(hash)).toEqual({ status: 'held' })
     fiberUp = true
-    expect(await errorOf(res)).toMatchObject({ status: 503, code: 'fiber_unavailable' })
-    const view = ((await (await fetch(`${s.base}/api/jobs/${job.id}`)).json()) as { job: Job }).job
-    expect(view.status).toBe('open')
-    // Once the node is back, closing again finishes the job.
-    expect(await (await c.post(`/api/jobs/${job.id}/close`)).json()).toMatchObject({ refunded: 1 })
+    await sweep({ db: s.db, fiber })
+    expect(s.db.prepare('SELECT status, stake_state FROM applications WHERE payment_hash = ?').get(hash)).toEqual({ status: 'closed', stake_state: 'refunded' })
   })
 })
