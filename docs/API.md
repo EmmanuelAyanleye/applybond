@@ -66,13 +66,14 @@ A wrong tracking token answers `404`, the same as a missing application, so nobo
 | `GET /jobs` | anyone | | `{ jobs }`, open jobs only, newest first |
 | `GET /jobs/:jobId` | anyone | | `{ job }`, open or closed |
 | `GET /employer/jobs` | employer | | `{ jobs }`, their own, open and closed |
-| `POST /jobs` | employer | `{ title, company, description, location, field, type, workplace, stake, reviewWindowHours }` | `{ job }` |
+| `POST /jobs` | employer | `{ title, company, description, location, field, type, workplace, stake, reviewWindowHours, contactRequired }` | `{ job }` |
 | `POST /jobs/:jobId/close` | owner | | `{ job, refunded }`, where `refunded` = stakes returned |
 
-`job` = `{ id, title, company, description, location, field, type, workplace, stake, reviewWindowHours, status, responseRate, applications, createdAt }`.
+`job` = `{ id, title, company, description, location, field, type, workplace, stake, reviewWindowHours, contactRequired, status, responseRate, applications, createdAt }`.
 
 - `field` is one of `engineering`, `design`, `product`, `community`, `marketing`, `writing`, `operations`.
 - `type` is `full_time`, `part_time`, `contract` or `internship`. `workplace` is `remote`, `hybrid` or `onsite`.
+- `contactRequired` is `email`, `telegram` or `both`: which contact detail the employer needs. The other one is optional for the applicant.
 - `stake` = `{ amount, currency }`.
 - `status` is `open` or `closed`.
 - `applications` counts only applications whose stake was paid.
@@ -84,13 +85,15 @@ Closing a job cancels every held stake on it, which refunds them, and stops new 
 
 | Method and path | Auth | Body | Returns |
 | --- | --- | --- | --- |
-| `POST /jobs/:jobId/applications` | none | `{ name, contact, cvUrl, note }` | `{ application, invoice, trackingToken }` |
+| `POST /jobs/:jobId/applications` | none | `{ name, email, telegram, cvUrl, note }` | `{ application, invoice, trackingToken }` |
 | `GET /applications/:id` | `X-Tracking-Token` | | `{ application }` |
 | `POST /applications/:id/withdraw` | `X-Tracking-Token` | | `{ application }` |
 
-Applying creates the application as `awaiting_stake` and a Fiber hold invoice for the job's stake: `invoice` = `{ invoice, paymentHash, expiresAt }`. The application only reaches the employer once the invoice is paid and the stake is `held`. Withdrawing is allowed only while it's `held`, and cancels the invoice.
+Applying creates the application as `awaiting_stake` and a Fiber hold invoice for the job's stake: `invoice` = `{ invoice, paymentHash, expiresAt }`. Invoices last 30 minutes. An unpaid one then becomes `abandoned`, and the server is the only one to decide that: clients must not conclude it from their own clock. The application only reaches the employer once the invoice is paid and the stake is `held`. Withdrawing is allowed only while it's `held`, and cancels the invoice.
 
-`application` = `{ id, jobId, jobTitle, company, name, contact, cvUrl, note, status, stake: { amount, currency, state, paymentHash }, reviewDeadline, decisionReason, createdAt, updatedAt }`.
+`email` and `telegram` follow the job's `contactRequired`: the required one must be there, the other may be empty. Telegram handles are 5 to 32 letters, numbers or `_`, start with a letter, and are stored with a leading `@`.
+
+`application` = `{ id, jobId, jobTitle, company, name, email, telegram, cvUrl, note, status, stake: { amount, currency, state, paymentHash }, reviewDeadline, decisionReason, createdAt, updatedAt }`.
 
 ### Applications (employer side)
 
@@ -133,6 +136,6 @@ The demo backend is lenient in places. The real server rejects these with `400`:
 - **Review window:** 24, 48 or 72 hours.
 - **Decision:** exactly `accept`, `reject` or `spam`.
 - **Types:** every field has the documented type. A missing or wrong-typed field is a `400` with a message, never a crash.
-- **Text limits:** name 80, contact 120, CV link 500 (http or https only), note 2,000, job title 120, company and location 80, description 5,000.
+- **Text limits:** name 80, email 120, CV link 500 (http or https only), note 2,000, job title 120, company and location 80, description 5,000.
 
 The server also limits how often one person can apply. Applying is free until the stake is paid, so without a limit someone could create unpaid invoices endlessly.

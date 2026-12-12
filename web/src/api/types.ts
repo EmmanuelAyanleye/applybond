@@ -15,6 +15,10 @@ export type JobType = (typeof jobTypes)[number]
 export const workplaces = ['remote', 'hybrid', 'onsite'] as const
 export type Workplace = (typeof workplaces)[number]
 
+// Which contact detail the employer insists on; the other one stays optional.
+export const contactRules = ['email', 'telegram', 'both'] as const
+export type ContactRule = (typeof contactRules)[number]
+
 export type Job = {
   id: string
   title: string
@@ -26,6 +30,7 @@ export type Job = {
   workplace: Workplace
   stake: Money
   reviewWindowHours: number
+  contactRequired: ContactRule
   status: JobStatus
   responseRate: number | null
   applications: number
@@ -51,7 +56,8 @@ export type Application = {
   jobTitle: string
   company: string
   name: string
-  contact: string
+  email: string | null
+  telegram: string | null
   cvUrl: string
   note: string
   status: ApplicationStatus
@@ -106,9 +112,10 @@ export type CreateJobInput = {
   workplace: Workplace
   stake: Money
   reviewWindowHours: number
+  contactRequired: ContactRule
 }
 
-export type ApplyInput = { name: string; contact: string; cvUrl: string; note: string }
+export type ApplyInput = { name: string; email: string; telegram: string; cvUrl: string; note: string }
 
 export type Decision = 'accept' | 'reject' | 'spam'
 

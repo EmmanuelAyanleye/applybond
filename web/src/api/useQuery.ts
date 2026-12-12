@@ -17,20 +17,24 @@ export function useQuery<T>(load: () => Promise<T>, deps: readonly unknown[]) {
     let active = true
     loadRef.current().then(
       (data) => active && setResult({ key, nonce, data }),
-      (error: unknown) => active && setResult({ key, nonce, error }),
+      // A failed refresh keeps the last good data for the same inputs.
+      (error: unknown) => active && setResult((prev) => ({ key, nonce, error, data: prev?.key === key ? prev.data : undefined })),
     )
     return () => {
       active = false
     }
   }, [key, nonce])
 
-  const settled = result !== null && result.key === key && result.nonce === nonce
+  const sameInputs = result !== null && result.key === key
+  const settled = sameInputs && result.nonce === nonce
   const reload = useCallback(() => setNonce((n) => n + 1), [])
 
+  // While reloading the same inputs, keep showing the last data instead of flashing a loading state.
   return {
-    data: settled ? result.data : undefined,
+    data: sameInputs ? result.data : undefined,
     error: settled ? result.error : undefined,
-    loading: !settled,
+    loading: !sameInputs || (!settled && result.data === undefined),
+    refreshing: sameInputs && !settled,
     reload,
   }
 }

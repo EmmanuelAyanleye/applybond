@@ -11,15 +11,17 @@ type FieldShellProps = {
   hint?: string
   error?: string
   required?: boolean
+  optional?: boolean
   children: ReactNode
 }
 
-function FieldShell({ id, label, hint, error, required, children }: FieldShellProps) {
+function FieldShell({ id, label, hint, error, required, optional, children }: FieldShellProps) {
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-small font-semibold text-ink">
         {label}
         {required && <span className="text-muted"> (required)</span>}
+        {optional && !required && <span className="text-muted"> (optional)</span>}
       </label>
       {children}
       {error && (
@@ -36,18 +38,18 @@ function FieldShell({ id, label, hint, error, required, children }: FieldShellPr
   )
 }
 
-type Common = { label: string; hint?: string; error?: string }
+type Common = { label: string; hint?: string; error?: string; optional?: boolean }
 
 // The error is read first, then the hint, so a screen reader hears what's wrong and what's expected.
 function describedBy(id: string, hint?: string, error?: string) {
   return [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(' ') || undefined
 }
 
-export function Input({ label, hint, error, className, id, required, ...rest }: Common & InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ label, hint, error, className, id, required, optional, ...rest }: Common & InputHTMLAttributes<HTMLInputElement>) {
   const autoId = useId()
   const fieldId = id ?? autoId
   return (
-    <FieldShell id={fieldId} label={label} hint={hint} error={error} required={required}>
+    <FieldShell id={fieldId} label={label} hint={hint} error={error} required={required} optional={optional}>
       <input
         id={fieldId}
         required={required}

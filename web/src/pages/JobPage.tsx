@@ -7,6 +7,7 @@ import { JobTags } from '../components/jobs/JobTags'
 import { ResponseRate } from '../components/jobs/ResponseRate'
 import { Button, ButtonLink } from '../components/ui/Button'
 import { formatAgo, formatMoney } from '../lib/format'
+import { contactLabels } from '../lib/jobMeta'
 import { NotFound } from './NotFound'
 
 export function JobPage() {
@@ -110,6 +111,10 @@ export function JobPage() {
                 <div className="flex flex-col gap-1">
                   <dt className="mono-label text-muted">Network</dt>
                   <dd className="font-mono text-h3 text-ink">Fiber</dd>
+                </div>
+                <div className="col-span-2 flex flex-col gap-1">
+                  <dt className="mono-label text-muted">Contact</dt>
+                  <dd className="text-small text-ink">{contactLabels[job.contactRequired]}</dd>
                 </div>
               </dl>
               <ResponseRate rate={job.responseRate} size="lg" />

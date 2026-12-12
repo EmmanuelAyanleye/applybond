@@ -1,4 +1,4 @@
-import type { JobField, JobType, Workplace } from '../api/types'
+import type { ContactRule, JobField, JobType, Workplace } from '../api/types'
 
 export const fieldLabels: Record<JobField, string> = {
   engineering: 'Engineering',
@@ -32,4 +32,10 @@ export const fieldTone: Record<JobField, { dot: string; tag: string }> = {
   marketing: { dot: 'bg-field-marketing', tag: 'text-field-marketing border-field-marketing/40 bg-field-marketing/10' },
   writing: { dot: 'bg-field-writing', tag: 'text-field-writing border-field-writing/40 bg-field-writing/10' },
   operations: { dot: 'bg-field-operations', tag: 'text-field-operations border-field-operations/40 bg-field-operations/10' },
+}
+
+export const contactLabels: Record<ContactRule, string> = {
+  email: 'Email needed, Telegram optional',
+  telegram: 'Telegram needed, email optional',
+  both: 'Email and Telegram needed',
 }

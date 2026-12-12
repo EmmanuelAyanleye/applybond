@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { api } from '../api'
 import { errorMessage } from '../api/errors'
@@ -40,6 +40,14 @@ export function JobBoard() {
 
   const [now] = useState(() => Date.now())
   const [panelOpen, setPanelOpen] = useState(false)
+  // The search box keeps its own text so fast typing never loses letters; the URL catches up shortly after.
+  const [search, setSearch] = useState(q)
+  // The last search the URL got from this box. Any other value came from outside (a link), so the box follows it.
+  const [sentQ, setSentQ] = useState(q)
+  if (q !== sentQ) {
+    setSentQ(q)
+    setSearch(q)
+  }
   const listTop = useRef<HTMLDivElement>(null)
   const { data: jobs, error, loading, reload } = useQuery(() => api.listJobs(), [])
 
@@ -57,25 +65,44 @@ export function JobBoard() {
     })
   }
 
-  function update(changes: Record<string, string>) {
-    const next = new URLSearchParams(params)
-    for (const [key, value] of Object.entries(changes)) {
-      if (!value || value === 'any' || (key === 'sort' && value === 'newest')) next.delete(key)
-      else next.set(key, value)
-    }
-    setParams(next, { replace: true, preventScrollReset: true })
-    keepListInView('q' in changes)
+  const update = useCallback(
+    (changes: Record<string, string>, instant = false) => {
+      const next = new URLSearchParams(params)
+      for (const [key, value] of Object.entries(changes)) {
+        if (!value || value === 'any' || (key === 'sort' && value === 'newest')) next.delete(key)
+        else next.set(key, value)
+      }
+      setParams(next, { replace: true, preventScrollReset: true })
+      if (!instant) keepListInView(false)
+    },
+    [params, setParams],
+  )
+
+  useEffect(() => {
+    if (search === q) return
+    const t = setTimeout(() => {
+      setSentQ(search)
+      update({ q: search }, true)
+    }, 200)
+    return () => clearTimeout(t)
+  }, [search, q, update])
+
+  function onSearch(value: string) {
+    setSearch(value)
+    keepListInView(true)
   }
+
   const clearAll = () => {
     const next = new URLSearchParams()
     if (sort !== 'newest') next.set('sort', sort)
+    setSearch('')
     setParams(next, { replace: true, preventScrollReset: true })
     keepListInView(false)
   }
 
   const matchesExceptField = useMemo(() => {
     if (!jobs) return []
-    const needle = q.trim().toLowerCase()
+    const needle = search.trim().toLowerCase()
     return jobs.filter(
       (j) =>
         (!needle || `${j.title} ${j.company} ${j.location}`.toLowerCase().includes(needle)) &&
@@ -84,7 +111,7 @@ export function JobBoard() {
         (stake === 'any' || Number(j.stake.amount) <= Number(stake)) &&
         (reviewWindow === 'any' || j.reviewWindowHours <= Number(reviewWindow)),
     )
-  }, [jobs, q, type, workplace, stake, reviewWindow])
+  }, [jobs, search, type, workplace, stake, reviewWindow])
 
   const visible = useMemo(() => {
     const list = matchesExceptField.filter((j) => field === 'any' || j.field === field)
@@ -99,11 +126,12 @@ export function JobBoard() {
     return counts
   }, [matchesExceptField])
 
-  const active = [field, type, workplace, stake, reviewWindow].filter((v) => v !== 'any').length + (q ? 1 : 0)
+  const active = [field, type, workplace, stake, reviewWindow].filter((v) => v !== 'any').length + (search ? 1 : 0)
 
   const filters = (
     <Filters
-      q={q}
+      search={search}
+      onSearch={onSearch}
       field={field}
       type={type}
       workplace={workplace}
@@ -216,7 +244,8 @@ export function JobBoard() {
 }
 
 type FiltersProps = {
-  q: string
+  search: string
+  onSearch: (value: string) => void
   field: string
   type: string
   workplace: string
@@ -249,8 +278,8 @@ function Filters(p: FiltersProps) {
         </span>
         <input
           type="search"
-          value={p.q}
-          onChange={(e) => p.onChange({ q: e.target.value })}
+          value={p.search}
+          onChange={(e) => p.onSearch(e.target.value)}
           placeholder="Role or company"
           maxLength={80}
           className="h-11 w-full rounded-md border border-line bg-canvas pr-3 pl-16 text-small text-ink placeholder:text-muted/70 focus:border-line-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"

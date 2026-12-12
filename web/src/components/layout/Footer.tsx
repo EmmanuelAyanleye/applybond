@@ -33,6 +33,7 @@ export function Footer() {
 
         <Column title="Applicants">
           <FooterLink to="/jobs">Browse jobs</FooterLink>
+          <FooterLink to="/applications">Track an application</FooterLink>
           <li>
             <HashLink id="how-it-works" className="text-small text-ink/80 transition hover:text-brand-ink">
               How it works
