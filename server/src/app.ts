@@ -10,6 +10,7 @@ import { devRoutes } from './routes/dev.ts'
 import { employerRoutes, logoUploadRoute } from './routes/employer.ts'
 import { healthRoutes } from './routes/health.ts'
 import { jobRoutes } from './routes/jobs.ts'
+import { notificationRoutes } from './routes/notifications.ts'
 import { statsRoutes } from './routes/stats.ts'
 import { cors, noStore, rateLimits, requireJson, securityHeaders } from './security.ts'
 
@@ -30,7 +31,7 @@ export function createApp(deps: Deps) {
   api.use(securityHeaders, noStore, cors(deps.config), ...rateLimits(deps.config), requireJson, requireCsrf(deps.config))
   api.use(logoUploadRoute(deps))
   api.use(express.json({ limit: BODY_LIMIT, strict: true }))
-  api.use(healthRoutes(deps), authRoutes(deps), employerRoutes(deps), jobRoutes(deps), applicationRoutes(deps), statsRoutes(deps))
+  api.use(healthRoutes(deps), authRoutes(deps), employerRoutes(deps), jobRoutes(deps), applicationRoutes(deps), statsRoutes(deps), notificationRoutes(deps))
   if (deps.config.NODE_ENV !== 'production' && 'pay' in deps.fiber) {
     api.use(devRoutes(deps as Deps & { fiber: ReturnType<typeof fakeFiber> }))
   }

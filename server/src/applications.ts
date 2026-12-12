@@ -155,8 +155,8 @@ export async function syncApplication({ db, fiber }: Pick<Deps, 'db' | 'fiber'>,
           ).run(ms, now, id)
         } else if (status === 'received') {
           db.prepare(
-            "UPDATE applications SET status = 'held', stake_state = 'held', review_deadline = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_stake'",
-          ).run(now + row.review_window_hours * HOUR, now, id)
+            "UPDATE applications SET status = 'held', stake_state = 'held', review_deadline = ?, paid_at = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_stake'",
+          ).run(now + row.review_window_hours * HOUR, now, now, id)
         } else if (status === 'expired' || status === 'cancelled' || (status === 'open' && now >= row.invoice_expires_at)) {
           if (status === 'open') await fiber.cancelInvoice(row.payment_hash)
           db.prepare("UPDATE applications SET status = 'abandoned', updated_at = ? WHERE id = ? AND status = 'awaiting_stake'").run(now, id)
