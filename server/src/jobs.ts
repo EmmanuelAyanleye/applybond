@@ -61,20 +61,16 @@ type JobRow = {
   answered: number
 }
 
+// Counted per job through the applications_by_job index, so looking up one job never reads the others' rows.
 // Counts come from paid applications only. "Finished" means decided or timed out; withdrawals and closed jobs
 // say nothing about the employer, so they're left out of the response rate.
 const SELECT = `
   SELECT j.*, e.logo_type, e.logo_version,
-    COALESCE(a.paid, 0) AS paid, COALESCE(a.finished, 0) AS finished, COALESCE(a.answered, 0) AS answered
+    (SELECT count(*) FROM applications a WHERE a.job_id = j.id AND a.stake_state != 'unpaid') AS paid,
+    (SELECT count(*) FROM applications a WHERE a.job_id = j.id AND a.status IN ('accepted', 'rejected', 'spam', 'expired')) AS finished,
+    (SELECT count(*) FROM applications a WHERE a.job_id = j.id AND a.status IN ('accepted', 'rejected', 'spam')) AS answered
   FROM jobs j
-  JOIN employers e ON e.id = j.owner_id
-  LEFT JOIN (
-    SELECT job_id,
-      count(*) AS paid,
-      sum(status IN ('accepted', 'rejected', 'spam', 'expired')) AS finished,
-      sum(status IN ('accepted', 'rejected', 'spam')) AS answered
-    FROM applications WHERE stake_state != 'unpaid' GROUP BY job_id
-  ) a ON a.job_id = j.id`
+  JOIN employers e ON e.id = j.owner_id`
 
 export function publicJob(row: JobRow) {
   return {
