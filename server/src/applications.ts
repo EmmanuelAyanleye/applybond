@@ -1,50 +1,61 @@
+import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import type { Deps } from './app.ts'
 import type { Db } from './db/index.ts'
 import { HttpError, notFound } from './errors.ts'
 import { fromShannons } from './money.ts'
-import { requiredText } from './validate.ts'
+import { EMAIL, requiredText, text } from './validate.ts'
 
 export const INVOICE_SECONDS = 30 * 60
 const HOUR = 3_600_000
 
 export const STATUSES = ['awaiting_stake', 'held', 'accepted', 'rejected', 'withdrawn', 'closed', 'expired', 'spam', 'abandoned'] as const
 
-// No ? or &, so an address can't prefill the subject or body of the employer's mailto: link.
-const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/
 // Telegram usernames: 5 to 32 letters, numbers or underscores, starting with a letter.
 const TELEGRAM = /^@?[A-Za-z][A-Za-z0-9_]{4,31}$/
 
-function webUrl(value: string) {
+// A public web page: http or https, a real domain name (no IP address, localhost or single word), and no
+// user:password@ in front of the host. It's stored the way browsers read it, so a look-alike Unicode domain
+// shows to the employer in its xn-- form.
+const HOST = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{1,59})$/
+function publicUrl(value: string) {
+  if (/[\\\s]/.test(value) || !/^https?:\/\//i.test(value)) return null
   try {
     const url = new URL(value)
-    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname.includes('.')
+    if (url.username || url.password || !HOST.test(url.hostname) || /\.(localhost|local|internal)$/.test(url.hostname)) return null
+    return url.href
   } catch {
-    return false
+    return null
   }
 }
 
 // Missing, null and empty all mean "not given".
-const optionalText = (max: number, message: string) =>
-  z.string({ error: message }).trim().max(max, message).nullish().transform((v) => v || null)
+const optionalText = (label: string, max: number, message: string) =>
+  text(label)
+    .pipe(z.string().max(max, message))
+    .nullish()
+    .transform((v) => v || null)
 
 export const applyBody = z.object({
   name: requiredText('name', 80),
-  email: optionalText(120, 'That email address looks wrong.').refine((v) => v === null || EMAIL.test(v), 'That email address looks wrong.'),
-  telegram: optionalText(33, 'That Telegram handle looks wrong.')
+  email: optionalText('email', 120, 'That email address looks wrong.').refine((v) => v === null || EMAIL.test(v), 'That email address looks wrong.'),
+  telegram: optionalText('Telegram handle', 33, 'That Telegram handle looks wrong.')
     .refine((v) => v === null || TELEGRAM.test(v), 'That Telegram handle looks wrong.')
     .transform((v) => (v ? `@${v.replace(/^@/, '')}` : null)),
   cvUrl: z
     .string({ error: 'Add a link to your CV or portfolio.' })
-    .trim()
-    .min(1, 'Add a link to your CV or portfolio.')
-    .max(500, 'Keep the CV link under 500 characters.')
-    .refine(webUrl, 'The CV link must be a web address starting with http:// or https://'),
+    .pipe(text('CV link'))
+    .pipe(z.string().min(1, 'Add a link to your CV or portfolio.').max(500, 'Keep the CV link under 500 characters.'))
+    .transform((v, ctx) => {
+      const url = publicUrl(v)
+      if (url && url.length <= 500) return url
+      ctx.addIssue({ code: 'custom', message: 'The CV link must be a web address starting with http:// or https://' })
+      return z.NEVER
+    }),
   note: z
     .string({ error: 'Tell the employer why you want this role.' })
-    .trim()
-    .min(1, 'Tell the employer why you want this role.')
-    .max(2000, 'Keep your note under 2,000 characters.'),
+    .pipe(text('note'))
+    .pipe(z.string().min(1, 'Tell the employer why you want this role.').max(2000, 'Keep your note under 2,000 characters.')),
 })
 
 export function checkContact(input: z.output<typeof applyBody>, rule: string) {
@@ -129,46 +140,105 @@ export async function withLock<T>(id: string, fn: () => Promise<T>): Promise<T> 
 
 export const changed = () => new HttpError(409, 'invalid_state', 'This application changed in the meantime. Refresh to see where it stands.')
 
+// Records a settled spam stake: the application and its public spam-log entry, together or not at all.
+export function recordSpam(db: Db, row: ApplicationRow, reason: string | null, now: number) {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const done = db
+      .prepare("UPDATE applications SET status = 'spam', stake_state = 'settled', decision_reason = ?, updated_at = ? WHERE id = ? AND status = 'held'")
+      .run(reason, now, row.id)
+    if (!done.changes) throw changed()
+    db.prepare(
+      `INSERT INTO spam_log (id, job_id, job_title, company, amount_shannons, currency, payment_hash, flagged_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(`spam_${randomBytes(9).toString('base64url')}`, row.job_id, row.job_title, row.job_company, row.stake_shannons, row.stake_currency, row.payment_hash, now)
+    db.exec('COMMIT')
+  } catch (err) {
+    db.exec('ROLLBACK')
+    throw err
+  }
+}
+
+async function syncUnpaid({ db, fiber }: Pick<Deps, 'db' | 'fiber'>, row: ApplicationRow) {
+  const status = await fiber.invoiceStatus(row.payment_hash)
+  const now = Date.now()
+  if (status === 'received' && row.job_status === 'closed') {
+    // Paid after the job closed: the stake goes straight back.
+    await fiber.cancelInvoice(row.payment_hash)
+    db.prepare("UPDATE applications SET status = 'closed', stake_state = 'refunded', updated_at = ? WHERE id = ? AND status = 'awaiting_stake'").run(now, row.id)
+  } else if (status === 'received') {
+    db.prepare(
+      "UPDATE applications SET status = 'held', stake_state = 'held', review_deadline = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_stake'",
+    ).run(now + row.review_window_hours * HOUR, now, row.id)
+  } else if (status === 'expired' || status === 'cancelled' || (status === 'open' && (now >= row.invoice_expires_at || row.job_status === 'closed'))) {
+    // Cancelling costs nothing and makes sure nothing paid at the last moment stays locked.
+    if (status !== 'cancelled') await fiber.cancelInvoice(row.payment_hash)
+    db.prepare("UPDATE applications SET status = 'abandoned', updated_at = ? WHERE id = ? AND status = 'awaiting_stake'").run(now, row.id)
+  }
+}
+
+async function syncHeld({ db, fiber }: Pick<Deps, 'db' | 'fiber'>, row: ApplicationRow) {
+  const closed = row.job_status === 'closed'
+  if (!closed && (row.review_deadline === null || row.review_deadline > Date.now())) return
+  // Only this server holds the secret, so a settled invoice means a spam decision whose reply was lost.
+  if ((await fiber.invoiceStatus(row.payment_hash)) === 'paid') return recordSpam(db, row, null, Date.now())
+  await fiber.cancelInvoice(row.payment_hash)
+  db.prepare("UPDATE applications SET status = ?, stake_state = 'refunded', updated_at = ? WHERE id = ? AND status = 'held'").run(
+    closed ? 'closed' : 'expired',
+    Date.now(),
+    row.id,
+  )
+}
+
 // Moves one application on from what Fiber says, the way the watchers do. Safe to call at any time:
 // a Fiber error just leaves it for the next sweep.
-export async function syncApplication({ db, fiber }: Pick<Deps, 'db' | 'fiber'>, id: string) {
+export async function syncApplication(deps: Pick<Deps, 'db' | 'fiber'>, id: string) {
   await withLock(id, async () => {
-    const row = applicationRow(db, id)
-    const now = Date.now()
+    const row = applicationRow(deps.db, id)
     try {
-      if (row.status === 'awaiting_stake') {
-        const status = await fiber.invoiceStatus(row.payment_hash)
-        if (status === 'received' && row.job_status === 'closed') {
-          // Paid after the job closed: the stake goes straight back.
-          await fiber.cancelInvoice(row.payment_hash)
-          db.prepare("UPDATE applications SET status = 'closed', stake_state = 'refunded', updated_at = ? WHERE id = ? AND status = 'awaiting_stake'").run(now, id)
-        } else if (status === 'received') {
-          db.prepare(
-            "UPDATE applications SET status = 'held', stake_state = 'held', review_deadline = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_stake'",
-          ).run(now + row.review_window_hours * HOUR, now, id)
-        } else if (status === 'expired' || status === 'cancelled' || (status === 'open' && now >= row.invoice_expires_at)) {
-          if (status === 'open') await fiber.cancelInvoice(row.payment_hash)
-          db.prepare("UPDATE applications SET status = 'abandoned', updated_at = ? WHERE id = ? AND status = 'awaiting_stake'").run(now, id)
-        }
-      } else if (row.status === 'held' && row.review_deadline !== null && row.review_deadline <= now) {
-        await fiber.cancelInvoice(row.payment_hash)
-        db.prepare("UPDATE applications SET status = 'expired', stake_state = 'refunded', updated_at = ? WHERE id = ? AND status = 'held'").run(now, id)
-      }
+      if (row.status === 'awaiting_stake') await syncUnpaid(deps, row)
+      else if (row.status === 'held') await syncHeld(deps, row)
     } catch (err) {
       if (!(err instanceof HttpError)) throw err
+      // An invoice the node refuses to discuss (it no longer knows it) can't be paid either. An hour after it
+      // lapsed it's let go, so it doesn't come back in every sweep for ever.
+      if (row.status === 'awaiting_stake' && err.code === 'fiber_error' && Date.now() > row.invoice_expires_at + HOUR) {
+        deps.db.prepare("UPDATE applications SET status = 'abandoned', updated_at = ? WHERE id = ? AND status = 'awaiting_stake'").run(Date.now(), id)
+      }
     }
   })
 }
 
-// Everything the watchers need to look at: unpaid invoices, and held stakes past their deadline.
+let sweeping = false
+
+// Everything the watchers need to look at, most urgent first: held stakes that must go back (deadline passed or
+// job closed), then invoices that may just have been paid, newest first, then lapsed ones. A full sweep never
+// overlaps the last one, so a slow node can't pile them up.
 export async function sweep(deps: Pick<Deps, 'db' | 'fiber'>, jobId?: string) {
-  const rows = deps.db
-    .prepare(
-      `SELECT id FROM applications WHERE (status = 'awaiting_stake' OR (status = 'held' AND review_deadline <= ?))
-       ${jobId ? 'AND job_id = ?' : ''} ORDER BY created_at LIMIT 500`,
+  if (!jobId && sweeping) return 0
+  if (!jobId) sweeping = true
+  try {
+    const scope = jobId ? 'AND a.job_id = ?' : ''
+    const args = jobId ? [jobId] : []
+    const now = Date.now()
+    const ids = new Set<string>()
+    const add = (rows: unknown[]) => (rows as { id: string }[]).forEach((r) => ids.add(r.id))
+    add(
+      deps.db
+        .prepare(`SELECT a.id FROM applications a JOIN jobs j ON j.id = a.job_id
+          WHERE a.status = 'held' AND (a.review_deadline <= ? OR j.status = 'closed') ${scope} ORDER BY a.review_deadline LIMIT 500`)
+        .all(now, ...args),
     )
-    .all(...(jobId ? [Date.now(), jobId] : [Date.now()])) as { id: string }[]
-  for (const { id } of rows) await syncApplication(deps, id)
-  return rows.length
+    add(deps.db.prepare(`SELECT a.id FROM applications a WHERE a.status = 'awaiting_stake' ${scope} ORDER BY a.created_at DESC LIMIT 1000`).all(...args))
+    add(
+      deps.db
+        .prepare(`SELECT a.id FROM applications a WHERE a.status = 'awaiting_stake' AND a.invoice_expires_at <= ? ${scope} ORDER BY a.invoice_expires_at LIMIT 200`)
+        .all(now, ...args),
+    )
+    for (const id of ids) await syncApplication(deps, id)
+    return ids.size
+  } finally {
+    if (!jobId) sweeping = false
+  }
 }
 

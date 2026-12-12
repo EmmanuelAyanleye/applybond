@@ -31,7 +31,10 @@ export function createApp(deps: Deps) {
   api.use(logoUploadRoute(deps))
   api.use(express.json({ limit: BODY_LIMIT, strict: true }))
   api.use(healthRoutes(deps), authRoutes(deps), employerRoutes(deps), jobRoutes(deps), applicationRoutes(deps))
-  if (deps.config.NODE_ENV !== 'production' && 'pay' in deps.fiber) {
+  // The pay button for local development: never in production, never with a real node, and only on a server
+  // that listens on this machine alone, so a demo left running in development mode can't be paid for free.
+  const local = ['127.0.0.1', 'localhost', '::1'].includes(deps.config.HOST)
+  if (deps.config.NODE_ENV !== 'production' && 'pay' in deps.fiber && local) {
     api.use(devRoutes(deps as Deps & { fiber: ReturnType<typeof fakeFiber> }))
   }
   api.use(unknownRoute)

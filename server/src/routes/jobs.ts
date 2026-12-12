@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { Router } from 'express'
-import { withLock } from '../applications.ts'
+import { sweep } from '../applications.ts'
 import type { Deps } from '../app.ts'
 import { requireEmployer } from '../auth/session.ts'
 import { HttpError } from '../errors.ts'
@@ -87,52 +87,20 @@ export function jobRoutes({ db, config, fiber }: Deps) {
     res.json({ job: publicJob(jobRow(db, job.id)) })
   })
 
-  // Every held stake is released and every open invoice cancelled before the job closes. If the node fails
-  // part-way, what's done is recorded, the job stays open, and closing again picks up the rest. A payment that
-  // still lands for a closed job is refunded by the watchers.
+  // The job closes first, so no new application or payment can land on it. Then every held stake goes back and
+  // every open invoice is cancelled, through the same per-application lock and rules as the watchers. If the node
+  // fails part-way, the watchers finish the rest within seconds of it coming back; `pending` says how many.
   router.post('/jobs/:jobId/close', signedIn, async (req, res) => {
     const job = ownedJob(db, req.params.jobId, res.locals.employer.id)
-    if (job.status !== 'open') throw conflict('This job is already closed.')
-    const held = db.prepare("SELECT id, payment_hash FROM applications WHERE job_id = ? AND status = 'held'").all(job.id) as {
-      id: string
-      payment_hash: string
-    }[]
-    const refund = db.prepare(
-      "UPDATE applications SET status = 'closed', stake_state = 'refunded', updated_at = ? WHERE id = ? AND status = 'held'",
-    )
-    let refunded = 0
-    for (const app of held) {
-      // Same lock as decisions and withdrawals, so a stake is never told two things at once.
-      refunded += await withLock(app.id, async () => {
-        const still = db.prepare("SELECT 1 FROM applications WHERE id = ? AND status = 'held'").get(app.id)
-        if (!still) return 0
-        await fiber.cancelInvoice(app.payment_hash)
-        return Number(refund.run(Date.now(), app.id).changes)
-      })
-    }
-    const open = db.prepare("SELECT id, payment_hash FROM applications WHERE job_id = ? AND status = 'awaiting_stake'").all(job.id) as {
-      id: string
-      payment_hash: string
-    }[]
-    for (const app of open) {
-      await withLock(app.id, async () => {
-        const still = db.prepare("SELECT 1 FROM applications WHERE id = ? AND status = 'awaiting_stake'").get(app.id)
-        if (!still) return
-        // Cancelling hands back a stake that was paid in the meantime, so it's recorded as refunded, not abandoned.
-        const status = await fiber.invoiceStatus(app.payment_hash)
-        const paid = status === 'received'
-        // An expired or already cancelled invoice can't be paid any more, and Fiber may refuse to cancel it again.
-        if (status === 'open' || paid) await fiber.cancelInvoice(app.payment_hash)
-        db.prepare(
-          paid
-            ? "UPDATE applications SET status = 'closed', stake_state = 'refunded', updated_at = ? WHERE id = ? AND status = 'awaiting_stake'"
-            : "UPDATE applications SET status = 'abandoned', updated_at = ? WHERE id = ? AND status = 'awaiting_stake'",
-        ).run(Date.now(), app.id)
-      })
-    }
     const now = Date.now()
-    db.prepare("UPDATE jobs SET status = 'closed', closed_at = ?, updated_at = ? WHERE id = ? AND status = 'open'").run(now, now, job.id)
-    res.json({ job: publicJob(jobRow(db, job.id)), refunded })
+    const closed = db.prepare("UPDATE jobs SET status = 'closed', closed_at = ?, updated_at = ? WHERE id = ? AND status = 'open'").run(now, now, job.id)
+    if (!closed.changes) throw conflict('This job is already closed.')
+    const before = (status: string) =>
+      (db.prepare('SELECT count(*) AS n FROM applications WHERE job_id = ? AND status = ?').get(job.id, status) as { n: number }).n
+    const held = before('held')
+    await sweep({ db, fiber }, job.id)
+    const pending = before('held')
+    res.json({ job: publicJob(jobRow(db, job.id)), refunded: held - pending, pending })
   })
 
   return router
