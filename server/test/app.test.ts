@@ -82,8 +82,8 @@ describe('documented errors for bad input', () => {
     expect(await errorOf(res)).toEqual({ status: 415, code: 'bad_request', message: 'Send the request body as JSON.' })
   })
 
-  it('a body over 16 kB → 413 bad_request', async () => {
-    const res = await post('/api/health', JSON.stringify({ a: 'x'.repeat(20_000) }))
+  it('a body over 64 kB → 413 bad_request', async () => {
+    const res = await post('/api/health', JSON.stringify({ a: 'x'.repeat(70_000) }))
     expect(await errorOf(res)).toEqual({ status: 413, code: 'bad_request', message: 'That request is too large.' })
   })
 

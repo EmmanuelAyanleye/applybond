@@ -18,7 +18,8 @@ export type Deps = { config: Config; db: Db; fiber: FiberClient }
 
 // Larger bodies are refused before they're read. A route that needs more (the logo upload) is mounted
 // above this parser with its own, so this one never sees it.
-export const BODY_LIMIT = '16kb'
+// Room for the longest text field (a 5,000-character description) even in emoji, which JSON can send as 12 bytes each.
+export const BODY_LIMIT = '64kb'
 
 export function createApp(deps: Deps) {
   const app = express()
@@ -32,7 +33,10 @@ export function createApp(deps: Deps) {
   api.use(logoUploadRoute(deps))
   api.use(express.json({ limit: BODY_LIMIT, strict: true }))
   api.use(healthRoutes(deps), authRoutes(deps), employerRoutes(deps), jobRoutes(deps), applicationRoutes(deps), statsRoutes(deps), notificationRoutes(deps))
-  if (deps.config.NODE_ENV !== 'production' && 'pay' in deps.fiber) {
+  // The pay button for local development: never in production, never with a real node, and only on a server
+  // that listens on this machine alone, so a demo left running in development mode can't be paid for free.
+  const local = ['127.0.0.1', 'localhost', '::1'].includes(deps.config.HOST)
+  if (deps.config.NODE_ENV !== 'production' && 'pay' in deps.fiber && local) {
     api.use(devRoutes(deps as Deps & { fiber: ReturnType<typeof fakeFiber> }))
   }
   api.use(unknownRoute)

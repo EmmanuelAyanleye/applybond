@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { Router } from 'express'
-import { rateLimit } from 'express-rate-limit'
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit'
 import { z } from 'zod'
 import type { Deps } from '../app.ts'
 import { csrfRoute, issueCsrf } from '../auth/csrf.ts'
@@ -8,14 +8,14 @@ import { DUMMY_HASH, hashPassword, verifyPassword } from '../auth/password.ts'
 import { endSession, requireEmployer, sessionOf, startSession } from '../auth/session.ts'
 import { type EmployerRow, employerById, publicEmployer } from '../employers.ts'
 import { badRequest, HttpError } from '../errors.ts'
-import { parse, requiredText as text } from '../validate.ts'
+import { EMAIL, parse, requiredText as text } from '../validate.ts'
 
 const email = z
   .string({ error: 'Enter a valid email address.' })
   .trim()
   .toLowerCase()
   .max(200, 'Enter a valid email address.')
-  .regex(/^[^@\s]+@[^@\s]+\.[^@\s]+$/, 'Enter a valid email address.')
+  .regex(EMAIL, 'Enter a valid email address.')
 
 // Long passphrases are welcome; the upper bound only keeps hashing cheap to defend.
 export const newPassword = z
@@ -40,7 +40,9 @@ export function authRoutes({ db, config }: Deps) {
   const router = Router()
   const signedIn = requireEmployer(db, config)
 
-  // Failed logins are counted per IP and per email, so neither a botnet on one account nor one IP on many gets far.
+  // Failed logins are counted per IP, and per email from each IP. Counting per email alone would let anyone lock
+  // an employer out with five wrong passwords; long argon2id-hashed passwords make spreading guesses over many
+  // IPs pointless anyway.
   const limited = (limit: number, keyGenerator?: (req: import('express').Request) => string) =>
     rateLimit({
       windowMs: 15 * 60_000,
@@ -53,7 +55,7 @@ export function authRoutes({ db, config }: Deps) {
     })
   const loginLimits = [
     limited(20),
-    limited(5, (req) => `email:${String(req.body?.email ?? '').trim().toLowerCase().slice(0, 200)}`),
+    limited(5, (req) => `email:${ipKeyGenerator(req.ip ?? '')}:${String(req.body?.email ?? '').trim().toLowerCase().slice(0, 200)}`),
   ]
   const signupLimit = rateLimit({
     windowMs: 60 * 60_000,
