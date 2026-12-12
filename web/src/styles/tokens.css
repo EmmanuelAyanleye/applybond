@@ -1,0 +1,53 @@
+/* Mirrors the Dark mode variables in the ApplyBond Figma file. Change both together. */
+:root {
+  --bond-100: #d3efe7;
+  --bond-600: #0e7c66;
+  --bond-900: #083b33;
+  --mint-300: #7ff7cf;
+  --mint-400: #3df2b6;
+  --mint-500: #17d99a;
+  --cyan-300: #8fe6f7;
+  --cyan-400: #5bd7f0;
+  --cyan-900: #082f38;
+  --amber-500: #e9a23b;
+  --amber-900: #2e2208;
+  --red-300: #f28b85;
+  --red-700: #9b2c2a;
+  --red-900: #3b1513;
+  --ink-0: #ffffff;
+  --ink-50: #f7f8f8;
+  --ink-400: #96a0a0;
+  --night-950: #070b0a;
+  --night-900: #0c1312;
+  --night-850: #111a18;
+  --night-800: #18231f;
+  --night-700: #23302c;
+  --night-600: #33443f;
+
+  --color-bg-canvas: var(--night-950);
+  --color-bg-surface: var(--night-900);
+  --color-bg-raised: var(--night-850);
+  --color-bg-brand: var(--mint-400);
+  --color-bg-brand-subtle: var(--bond-900);
+  --color-bg-chain-subtle: var(--cyan-900);
+  --color-bg-danger: var(--red-700);
+  --color-text-primary: var(--ink-50);
+  --color-text-secondary: var(--ink-400);
+  --color-text-on-brand: var(--night-950);
+  --color-text-on-danger: var(--ink-0);
+  --color-text-brand: var(--mint-300);
+  --color-text-chain: var(--cyan-400);
+  --color-border-default: var(--night-700);
+  --color-border-strong: var(--night-600);
+  --color-border-brand: var(--mint-400);
+  --color-border-chain: var(--cyan-400);
+  --color-status-held-bg: var(--amber-900);
+  --color-status-held-text: var(--amber-500);
+  --color-status-refunded-bg: var(--bond-900);
+  --color-status-refunded-text: var(--mint-300);
+  --color-status-spam-bg: var(--red-900);
+  --color-status-spam-text: var(--red-300);
+  --color-grid: var(--night-800);
+
+  color-scheme: dark;
+}
