@@ -17,7 +17,8 @@ const HOUR = 3_600_000
 
 export const STATUSES = ['awaiting_stake', 'held', 'accepted', 'rejected', 'withdrawn', 'closed', 'expired', 'spam', 'abandoned'] as const
 
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+// No ? or &, so an address can't prefill the subject or body of the employer's mailto: link.
+const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/
 // Telegram usernames: 5 to 32 letters, numbers or underscores, starting with a letter.
 const TELEGRAM = /^@?[A-Za-z][A-Za-z0-9_]{4,31}$/
 
@@ -86,7 +87,8 @@ export type ApplicationRow = {
 }
 
 export const SELECT = `
-  SELECT a.*, j.title AS job_title, j.company AS job_company, j.status AS job_status, j.owner_id, j.review_window_hours
+  SELECT a.*, j.title AS job_title, j.company AS job_company, j.status AS job_status, j.owner_id,
+    COALESCE(a.window_hours, j.review_window_hours) AS review_window_hours
   FROM applications a JOIN jobs j ON j.id = a.job_id`
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString())
