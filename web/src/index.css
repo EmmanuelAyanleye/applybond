@@ -33,6 +33,14 @@
 }
 
 @theme {
+  --color-field-engineering: #7aa7ff;
+  --color-field-design: #f48fc6;
+  --color-field-product: #b79cff;
+  --color-field-community: #ff9c7a;
+  --color-field-marketing: #cfe36b;
+  --color-field-writing: #e2c796;
+  --color-field-operations: #a8b6c9;
+
   --font-display: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;

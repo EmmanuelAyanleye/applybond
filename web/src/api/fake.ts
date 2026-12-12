@@ -1,4 +1,5 @@
 import { ApiError } from './errors'
+import { jobFields, jobTypes, workplaces } from './types'
 import type {
   ApiClient,
   Application,
@@ -12,7 +13,7 @@ import type {
 
 // A browser-only stand-in for the API. Same contract as docs/API.md, state kept in sessionStorage.
 
-const STORAGE_KEY = 'applybond-demo-v2'
+const STORAGE_KEY = 'applybond-demo-v4'
 const PAY_AFTER_MS = 4_000
 const HOUR = 3_600_000
 
@@ -54,21 +55,13 @@ function seed(): Store {
     // Hash of demo@applybond.test with the password demo-password.
     passwordHash: '9a73d06b04ecb265437bd968ebe258e6477a4bfb6d84eb9fb2a5a2a5e375d2cb',
   }
-  const job = (
-    jobId: string,
-    title: string,
-    company: string,
-    location: string,
-    amount: string,
-    hours: number,
-    ageHours: number,
-    description: string,
-  ): StoredJob => ({
-    id: jobId,
-    title,
-    company,
-    location,
-    description,
+  type Seed = Pick<Job, 'id' | 'title' | 'company' | 'location' | 'field' | 'type' | 'workplace' | 'description'> & {
+    amount: string
+    hours: number
+    ageHours: number
+  }
+  const job = ({ amount, hours, ageHours, ...rest }: Seed): StoredJob => ({
+    ...rest,
     stake: { amount, currency: 'CKB' },
     reviewWindowHours: hours,
     status: 'open',
@@ -79,18 +72,33 @@ function seed(): Store {
   })
 
   const jobs: StoredJob[] = [
-    job('job_fe01', 'Junior frontend developer', 'Nodeway Labs', 'Remote · Africa time zones', '5', 72, 30,
-      'Build React screens for a payments dashboard with a small product team. You will pair with a senior engineer every week.'),
-    job('job_cm02', 'Community manager', 'Lagos Chain Guild', 'Lagos, hybrid', '3', 48, 54,
-      'Run our Telegram and X communities, plan monthly meetups and turn feedback into product notes.'),
-    job('job_sc03', 'Smart contract intern', 'Cellwise', 'Remote', '10', 72, 8,
-      'Write and test CKB scripts in Rust with mentors from the core team. Three-month paid internship.'),
-    job('job_ds04', 'Product designer', 'Stakehouse', 'Remote · Europe overlap', '5', 72, 96,
-      'Own the design of our wallet onboarding, from research to shipped screens.'),
-    job('job_ba05', 'Backend engineer, payments', 'Relay Commerce', 'Nairobi or remote', '8', 72, 120,
-      'Design and run the services that move merchant payments over Fiber channels.'),
-    job('job_tw06', 'Technical writer', 'Fiberlearn', 'Remote', '2', 48, 14,
-      'Turn engineering notes into clear tutorials for developers new to CKB and Fiber.'),
+    job({ id: 'job_fe01', title: 'Junior frontend developer', company: 'Nodeway Labs', location: 'Africa time zones',
+      field: 'engineering', type: 'full_time', workplace: 'remote', amount: '5', hours: 72, ageHours: 30,
+      description: 'Build React screens for a payments dashboard with a small product team. You will pair with a senior engineer every week.' }),
+    job({ id: 'job_cm02', title: 'Community manager', company: 'Lagos Chain Guild', location: 'Lagos',
+      field: 'community', type: 'full_time', workplace: 'hybrid', amount: '3', hours: 48, ageHours: 54,
+      description: 'Run our Telegram and X communities, plan monthly meetups and turn feedback into product notes.' }),
+    job({ id: 'job_sc03', title: 'Smart contract intern', company: 'Cellwise', location: 'Anywhere',
+      field: 'engineering', type: 'internship', workplace: 'remote', amount: '10', hours: 72, ageHours: 8,
+      description: 'Write and test CKB scripts in Rust with mentors from the core team. Three-month paid internship.' }),
+    job({ id: 'job_ds04', title: 'Product designer', company: 'Stakehouse', location: 'Europe overlap',
+      field: 'design', type: 'full_time', workplace: 'remote', amount: '5', hours: 72, ageHours: 96,
+      description: 'Own the design of our wallet onboarding, from research to shipped screens.' }),
+    job({ id: 'job_ba05', title: 'Backend engineer, payments', company: 'Relay Commerce', location: 'Nairobi',
+      field: 'engineering', type: 'contract', workplace: 'hybrid', amount: '8', hours: 72, ageHours: 120,
+      description: 'Design and run the services that move merchant payments over Fiber channels. Six-month contract with a view to extend.' }),
+    job({ id: 'job_tw06', title: 'Technical writer', company: 'Fiberlearn', location: 'Anywhere',
+      field: 'writing', type: 'part_time', workplace: 'remote', amount: '2', hours: 48, ageHours: 14,
+      description: 'Turn engineering notes into clear tutorials for developers new to CKB and Fiber.' }),
+    job({ id: 'job_gm07', title: 'Growth marketer', company: 'Tollgate Pay', location: 'Accra',
+      field: 'marketing', type: 'full_time', workplace: 'onsite', amount: '4', hours: 48, ageHours: 40,
+      description: 'Plan and run campaigns that bring West African merchants onto our checkout, and measure what works.' }),
+    job({ id: 'job_pm08', title: 'Associate product manager', company: 'Nodeway Labs', location: 'Lagos',
+      field: 'product', type: 'full_time', workplace: 'onsite', amount: '6', hours: 72, ageHours: 70,
+      description: 'Work with engineering and design to ship the next version of our merchant dashboard. Two years of product or analyst experience helps.' }),
+    job({ id: 'job_op09', title: 'Operations assistant', company: 'Relay Commerce', location: 'Nairobi',
+      field: 'operations', type: 'part_time', workplace: 'onsite', amount: '2', hours: 24, ageHours: 20,
+      description: 'Keep merchant onboarding moving: check documents, chase missing details and keep our trackers up to date.' }),
   ]
 
   const app = (
@@ -130,11 +138,16 @@ function seed(): Store {
     app('job_fe01', 'Grace Mensah', 'accepted', 26, 'Built the UI for a student fintech project.'),
     app('job_fe01', 'Samuel Eze', 'rejected', 28, 'Mostly backend so far, keen to learn React.'),
     app('job_fe01', 'apply-bot-4471', 'spam', 29, 'Dear hiring manager, I am perfect for every role.'),
+    app('job_fe01', 'Musa Danjuma', 'expired', 90, 'Self-taught, built three small React projects.'),
     app('job_cm02', 'Zainab Yusuf', 'held', 30, 'I run a 4,000 member developer community in Abuja.'),
     app('job_cm02', 'apply-bot-9902', 'spam', 50, 'Hello sir, kindly consider my application for this position.'),
+    app('job_cm02', 'Chiamaka Obi', 'expired', 52, 'I manage two campus tech communities.'),
+    app('job_cm02', 'Yaw Boateng', 'rejected', 51, 'Event organiser, ran two hackathons.'),
     app('job_sc03', 'Kofi Asante', 'held', 4, 'Rust hobbyist, finished the CKB script tutorials.'),
     app('job_ds04', 'Ifeoma Nwosu', 'withdrawn', 80, 'Product designer, 3 years.'),
     app('job_ba05', 'apply-bot-1180', 'spam', 110, 'I can do this job and many others.'),
+    app('job_ba05', 'Halima Sani', 'expired', 115, 'Go and Postgres, payments background.'),
+    app('job_ba05', 'Kwame Owusu', 'expired', 118, 'Backend intern at a remittance startup.'),
   ]
 
   const spamLog: SpamLogEntry[] = applications
@@ -261,6 +274,9 @@ function validateJob(input: CreateJobInput) {
   if (![24, 48, 72].includes(input.reviewWindowHours)) {
     throw new ApiError('bad_request', 'Review window must be 24, 48 or 72 hours.', 400)
   }
+  if (!jobFields.includes(input.field)) throw new ApiError('bad_request', 'Pick a field for this job.', 400)
+  if (!jobTypes.includes(input.type)) throw new ApiError('bad_request', 'Pick a job type.', 400)
+  if (!workplaces.includes(input.workplace)) throw new ApiError('bad_request', 'Pick where the work happens.', 400)
 }
 
 function refund(a: StoredApplication, status: ApplicationStatus) {
@@ -378,6 +394,9 @@ export function createFakeApi(): ApiClient {
         company: required(input.company, 'Company', 80),
         description: required(input.description, 'Description', 5000),
         location: required(input.location, 'Location', 80),
+        field: input.field,
+        type: input.type,
+        workplace: input.workplace,
         stake: { amount: String(Number(input.stake.amount)), currency: input.stake.currency },
         reviewWindowHours: input.reviewWindowHours,
         status: 'open',
