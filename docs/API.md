@@ -66,11 +66,13 @@ A wrong tracking token answers `404`, the same as a missing application, so nobo
 | `GET /jobs` | anyone | | `{ jobs }`, open jobs only, newest first |
 | `GET /jobs/:jobId` | anyone | | `{ job }`, open or closed |
 | `GET /employer/jobs` | employer | | `{ jobs }`, their own, open and closed |
-| `POST /jobs` | employer | `{ title, company, description, location, stake, reviewWindowHours }` | `{ job }` |
+| `POST /jobs` | employer | `{ title, company, description, location, field, type, workplace, stake, reviewWindowHours }` | `{ job }` |
 | `POST /jobs/:jobId/close` | owner | | `{ job, refunded }`, where `refunded` = stakes returned |
 
-`job` = `{ id, title, company, description, location, stake, reviewWindowHours, status, responseRate, applications, createdAt }`.
+`job` = `{ id, title, company, description, location, field, type, workplace, stake, reviewWindowHours, status, responseRate, applications, createdAt }`.
 
+- `field` is one of `engineering`, `design`, `product`, `community`, `marketing`, `writing`, `operations`.
+- `type` is `full_time`, `part_time`, `contract` or `internship`. `workplace` is `remote`, `hybrid` or `onsite`.
 - `stake` = `{ amount, currency }`.
 - `status` is `open` or `closed`.
 - `applications` counts only applications whose stake was paid.
