@@ -32,6 +32,7 @@ Every setting is checked at start-up. Anything wrong stops the server with a lis
 - `TRUST_PROXY`: the number of proxies in front of the server. Otherwise every visitor shares one rate limit.
 - `DATABASE_PATH`: on a disk that survives restarts. The folder is created readable by the server's user only.
 - `SECRET_KEY`: 32 random bytes. Back it up next to the database: without it, held spam stakes can't be settled.
+- `CHARITY_ADDRESS` and `FORWARDER_KEY`: where spam stakes go, and the private key of the wallet that sends them. The wallet needs CKB for the transfers. Keep its key out of the repo, like `SECRET_KEY`.
 - `FIBER_MODE=rpc` and `FIBER_RPC_URL`: the board's own `fnn` node, for example `http://127.0.0.1:8227`. Keep that port reachable from this server only, because anyone who can call the node can move its money.
 
 ## How it's put together
@@ -51,7 +52,9 @@ Every setting is checked at start-up. Anything wrong stops the server with a lis
 | `src/money.ts` | CKB ↔ shannons without floating point |
 | `src/applications.ts` | Application rules, the per-application lock, the watchers |
 | `src/secrets.ts` | Encrypting hold-invoice secrets |
-| `src/fiber.ts` | What the API needs from a Fiber node; the real client comes with the integration work |
+| `src/fiber.ts` | What the API needs from a Fiber node, and the in-memory stand-in |
+| `src/fiberRpc.ts` | The real Fiber client, JSON-RPC to an `fnn` node |
+| `src/charity.ts` | The charity forwarder: on-chain transfers of spam stakes to `CHARITY_ADDRESS` |
 | `src/routes/` | One file per area of the API |
 
 Every request to `/api` passes through, in order:
@@ -143,7 +146,11 @@ Every request to `/api` passes through, in order:
   - a page past the end gives the last page
   - the `jobs` field lists every job in the log, for the filter
 - `CHARITY_ADDRESS` is checked as a CKB address for the right network. It's `null` until it's set.
-- Forwarding settled stakes to the charity, and filling `forward_tx_hash`, comes with the integration work.
+- **The charity forwarder** (`src/charity.ts`) runs every minute when `FORWARDER_KEY` and `CHARITY_ADDRESS` are set. It sends every spam stake still waiting to the charity address in one on-chain CKB transfer, paid from its own wallet. ApplyBond keeps none of it.
+  - A CKB transfer can't be smaller than the cell that holds it, 61 CKB for a plain address. So stakes wait until at least `FORWARD_MIN_CKB` (default and minimum 61) is due, and then go together.
+  - Each transfer is signed and saved before it's sent. After a restart, the same transfer is resent, never a second one, so the charity can't be paid twice. Only one transfer is out at a time.
+  - An entry's `forward_tx_hash` is set only once its transfer is committed on chain, so `sent` in the spam log always means on chain. If the node loses a transfer, the same one is resent. Only a transfer that can never land, because it was rejected or its inputs were spent elsewhere, is given up, and its stakes go into the next one.
+  - Uses CCC (`@ckb-ccc/core`, the CKB DevRel SDK) and `CKB_RPC_URL`, which defaults to the public node for `FIBER_NETWORK`.
 
 `GET /auth/me` answers `{ "employer": null }` when no one is signed in, not 401: every page asks it on load, and an error there would show up in every visitor's console.
 

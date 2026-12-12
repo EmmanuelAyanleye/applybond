@@ -5,6 +5,7 @@ import { migrate, openDb } from './db/index.ts'
 import { sweep } from './applications.ts'
 import { fakeFiber, noFiberNode } from './fiber.ts'
 import { fiberRpc } from './fiberRpc.ts'
+import { ckbChain, forwardToCharity } from './charity.ts'
 
 let config
 try {
@@ -40,6 +41,18 @@ const watch = setInterval(() => {
   sweep({ db, fiber }).catch((err) => console.error('Watcher failed', err))
 }, 15_000)
 watch.unref()
+
+// The charity forwarder: settled spam stakes go on to the published charity address, in batches.
+if (config.FORWARDER_KEY && config.CHARITY_ADDRESS) {
+  const chain = ckbChain({ url: config.CKB_RPC_URL, network: config.FIBER_NETWORK, key: config.FORWARDER_KEY })
+  const forward = { db, chain, to: config.CHARITY_ADDRESS, minShannons: BigInt(config.FORWARD_MIN_CKB) * 100_000_000n }
+  setInterval(() => {
+    forwardToCharity(forward).catch((err: Error) => console.error(`Charity forwarder failed: ${err.message}`))
+  }, 60_000).unref()
+  console.log(`Charity forwarder on, to ${config.CHARITY_ADDRESS}`)
+} else if (config.CHARITY_ADDRESS) {
+  console.warn('Charity forwarder off: FORWARDER_KEY is not set, so spam stakes wait in the board node.')
+}
 
 const server = createApp({ config, db, fiber }).listen(config.PORT, config.HOST, () => {
   console.log(`ApplyBond API on http://${config.HOST}:${config.PORT} (${config.NODE_ENV}, Fiber ${config.FIBER_NETWORK})`)
