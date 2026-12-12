@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { errorHandler } from '../src/errors.ts'
-import { parse } from '../src/validate.ts'
+import { parse, requiredText } from '../src/validate.ts'
 
 const schema = z.object({
   title: z.string({ error: 'Give the job a title.' }).trim().min(1, 'Give the job a title.').max(120, 'Keep the title under 120 characters.'),
@@ -38,6 +38,9 @@ describe('a route using parse', () => {
     app.get('/boom', () => {
       throw new Error('database password is hunter2')
     })
+    app.get('/items/:id', (req, res) => {
+      res.json({ id: req.params.id })
+    })
     app.use(errorHandler)
     const server = app.listen(0)
     await new Promise<void>((r) => server.once('listening', () => r()))
@@ -56,6 +59,55 @@ describe('a route using parse', () => {
     expect(JSON.parse(text)).toEqual({ error: { code: 'server_error', message: 'Something went wrong on our side. Please try again.' } })
     expect(text).not.toContain('hunter2')
 
+    // A broken %-escape in the path is the client's mistake: 400, and nothing logged as a crash.
+    let logged = 0
+    console.error = () => {
+      logged++
+    }
+    for (const path of ['/items/%', '/items/%E0%A4%A']) {
+      expect(await (await fetch(`${base}${path}`)).json()).toEqual({ error: { code: 'bad_request', message: 'Check what you sent.' } })
+    }
+    console.error = original
+    expect(logged).toBe(0)
+
     server.close()
+  })
+})
+
+describe('text from real devices', () => {
+  const name = z.object({ name: requiredText('name', 80) })
+  const ok = (v: string) => parse(name, { name: v }).name
+  const refused = (v: string) => {
+    try {
+      parse(name, { name: v })
+      return null
+    } catch (err) {
+      return (err as Error).message
+    }
+  }
+
+  it('stores one form of the same text', () => {
+    expect(ok('José')).toBe('José')
+    expect(ok('José')).toBe(ok('José'))
+    expect(ok('line one\r\nline two\rthree')).toBe('line one\nline two\nthree')
+    expect(ok('﻿​  Ada Obi ‍⁠')).toBe('Ada Obi')
+    expect(ok('Ada‮⁦ Obi')).toBe('Ada Obi')
+    expect(ok('محمد')).toBe('محمد')
+    expect(ok('李小龙')).toBe('李小龙')
+    expect(ok('👨‍👩‍👧')).toBe('👨‍👩‍👧')
+  })
+
+  it('refuses text that is empty once the invisible characters go', () => {
+    for (const v of ['​', '‍‌⁠', '‏', '  ﻿ ']) expect(refused(v)).toBe('Enter your name.')
+  })
+
+  it('refuses control characters and broken Unicode instead of storing them', () => {
+    for (const v of ['\u0000', 'a\u0000b', 'Ada\u0007']) expect(refused(v)).toBe('Your name has a hidden control character in it. Retype it and try again.')
+    expect(refused('Ada\uD800')).toBe('Your name has a broken character in it. Retype it and try again.')
+  })
+
+  it('counts the length after cleaning, so a decomposed accent costs one character', () => {
+    expect(ok('é'.repeat(80))).toHaveLength(80)
+    expect(refused('é'.repeat(81))).toBe('Keep your name under 80 characters.')
   })
 })

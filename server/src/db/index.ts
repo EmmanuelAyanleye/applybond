@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
@@ -7,8 +7,11 @@ export type Db = DatabaseSync
 const MIGRATIONS = join(import.meta.dirname, 'migrations')
 
 export function openDb(path: string): Db {
-  // The file holds password hashes and payment secrets: only the server's own user may open the folder.
-  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+  // The file holds password hashes and payment secrets: only the server's own user may read it. A folder that
+  // already existed keeps its mode, so the files themselves are made private too, including SQLite's WAL files.
+  const file = path !== ':memory:'
+  const restore = file ? process.umask(0o077) : 0
+  if (file) mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const db = new DatabaseSync(path)
   // WAL lets readers run while a write happens; foreign keys are off in SQLite unless asked for.
   db.exec(`
@@ -17,6 +20,10 @@ export function openDb(path: string): Db {
     PRAGMA busy_timeout = 5000;
     PRAGMA synchronous = NORMAL;
   `)
+  if (file) {
+    for (const f of [path, `${path}-wal`, `${path}-shm`]) if (existsSync(f)) chmodSync(f, 0o600)
+    process.umask(restore)
+  }
   return db
 }
 
