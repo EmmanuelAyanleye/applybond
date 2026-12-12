@@ -6,6 +6,8 @@ import { fromShannons } from './money.ts'
 import { requiredText } from './validate.ts'
 
 export const INVOICE_SECONDS = 30 * 60
+// Fiber must be able to hold a stake past the review window, so the watchers refund it before the payer's node would.
+export const HOLD_MARGIN_HOURS = 8
 
 // Cancels a held stake's invoice, which sends it back, and says how long Fiber took (for the public stats).
 export async function releaseStake(fiber: Deps['fiber'], paymentHash: string) {

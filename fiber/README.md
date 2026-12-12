@@ -55,9 +55,28 @@ It runs ApplyBond's lifecycles on the real nodes and checks the money. Results o
 
 The channel is direct, so there are no routing fees. Through one routing node, an earlier dev-chain run showed 0.005 CKB of fees on a 5 CKB stake. If a run fails part-way, the script cancels whatever it was holding, so no money stays locked.
 
+## The server on real nodes
+
+```bash
+cd server && node ../fiber/check-server.ts
+```
+
+This runs the real server code (`FIBER_MODE=rpc`) against the board node and pays from the applicant node. A stake is rejected and refunded, another is marked as spam and settled, and every stored secret is then searched for in all the API answers and server log lines. Results on CKB testnet, 12 Dec 2026:
+
+| Check | Result |
+| --- | --- |
+| Health shows the board node | PASS |
+| Paying locks the stake on the applicant's node | PASS |
+| Reject: the invoice is Cancelled and every shannon comes back | PASS |
+| Spam: the invoice is Paid and the board gets exactly 5 CKB | PASS |
+| The payment hash is in the public spam log | PASS |
+| No secret in any API answer or log line | PASS |
+
+The node reports an invoice's new status a moment after the call that changed it, so the check waits up to 30 seconds for it.
+
 ## What the server's Fiber client must do
 
-These came out of running the check, and the real client (I2) follows them:
+These came out of running the check, and the real client (`server/src/fiberRpc.ts`) follows them:
 
 1. **Ask for SHA-256.** `new_invoice` needs `hash_algorithm: "sha256"`. Without it Fiber uses CKB's blake2b, and settling fails with "Hash mismatch".
 2. **Require a long enough hold.** Without a minimum, the paying node decides how long to lock the payment, and it varies a lot. On v0.10.1 testnet we saw 98.7, 274.7 and 298.7 hours. On an earlier 0.9 dev chain one payment was locked for only 6.7 hours, which would hand a stake back long before a 72-hour review ends. `new_invoice` takes `final_expiry_delta` in milliseconds, and ApplyBond sets the job's review window plus 8 hours:

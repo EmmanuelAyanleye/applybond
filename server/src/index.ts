@@ -4,6 +4,7 @@ import { removeExpiredSessions } from './auth/session.ts'
 import { migrate, openDb } from './db/index.ts'
 import { sweep } from './applications.ts'
 import { fakeFiber, noFiberNode } from './fiber.ts'
+import { fiberRpc } from './fiberRpc.ts'
 
 let config
 try {
@@ -25,7 +26,13 @@ if (ran.length) console.log(`Applied migrations: ${ran.join(', ')}`)
 removeExpiredSessions(db)
 setInterval(() => removeExpiredSessions(db), 60 * 60_000).unref()
 
-const fiber = config.FIBER_MODE === 'fake' ? fakeFiber(config.FIBER_NETWORK) : noFiberNode
+const fiber =
+  config.FIBER_MODE === 'rpc'
+    ? fiberRpc({ url: config.FIBER_RPC_URL!, network: config.FIBER_NETWORK })
+    : config.FIBER_MODE === 'fake'
+      ? fakeFiber(config.FIBER_NETWORK)
+      : noFiberNode
+if (config.FIBER_MODE === 'rpc') console.log(`Fiber: node at ${config.FIBER_RPC_URL}`)
 if (config.FIBER_MODE === 'fake') console.warn('Fiber: in-memory stand-in. Stakes are simulated and forgotten on restart.')
 
 // The watchers: paid invoices become held stakes, lapsed ones abandoned, and holds past their deadline refunded.

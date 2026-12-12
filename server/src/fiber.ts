@@ -5,11 +5,18 @@ import { HttpError } from './errors.ts'
 // paid (settled), cancelled, expired.
 export type InvoiceStatus = 'open' | 'received' | 'paid' | 'cancelled' | 'expired'
 
-// What the API needs from a Fiber node. The real client (JSON-RPC to fnn) arrives with the integration work.
+// What the API needs from a Fiber node. fiberRpc.ts is the real one.
 export type FiberClient = {
   status(): Promise<{ connected: boolean; nodeId: string | null }>
   // A hold invoice for a hash whose secret only the server knows, so the payment can't settle without it.
-  createHoldInvoice(input: { amountShannons: number; paymentHash: string; expirySeconds: number; description: string }): Promise<{ invoice: string }>
+  // minHoldHours: how long the payer's node must be able to keep the payment held, so it outlasts the review window.
+  createHoldInvoice(input: {
+    amountShannons: number
+    paymentHash: string
+    expirySeconds: number
+    minHoldHours: number
+    description: string
+  }): Promise<{ invoice: string }>
   invoiceStatus(paymentHash: string): Promise<InvoiceStatus>
   // Releases a held stake back to the payer. Cancelling one that's already cancelled is not an error.
   cancelInvoice(paymentHash: string): Promise<void>

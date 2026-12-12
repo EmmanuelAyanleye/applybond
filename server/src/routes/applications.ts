@@ -9,6 +9,7 @@ import {
   changed,
   checkContact,
   INVOICE_SECONDS,
+  HOLD_MARGIN_HOURS,
   publicApplication,
   releaseStake,
   SELECT,
@@ -73,6 +74,7 @@ export function applicationRoutes(deps: Deps) {
       amountShannons: job.stake_shannons,
       paymentHash,
       expirySeconds: INVOICE_SECONDS,
+      minHoldHours: job.review_window_hours + HOLD_MARGIN_HOURS,
       description: `ApplyBond stake: ${job.title} at ${job.company}`.slice(0, 120),
     })
     const now = Date.now()

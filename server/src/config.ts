@@ -25,7 +25,9 @@ const schema = z
     SIGNUP_LIMIT_PER_HOUR: z.coerce.number().int().min(1).default(10),
     APPLY_LIMIT_PER_HOUR: z.coerce.number().int().min(1).default(20),
     // off: no node, nothing that moves a stake can run. fake: an in-memory stand-in for development and tests.
-    FIBER_MODE: z.enum(['off', 'fake']).optional(),
+    // rpc: a real fnn node at FIBER_RPC_URL.
+    FIBER_MODE: z.enum(['off', 'fake', 'rpc']).optional(),
+    FIBER_RPC_URL: z.url({ protocol: /^https?$/, error: 'must be an http(s) URL, like http://127.0.0.1:8227' }).optional(),
     // 32 random bytes as hex or base64url. Encrypts the hold-invoice secrets.
     SECRET_KEY: z.string().optional(),
     // Where spam stakes are forwarded, shown on the public transparency page. Unset until it's published.
@@ -55,6 +57,7 @@ const schema = z
       ctx.addIssue({ code: 'custom', path: ['CHARITY_ADDRESS'], message: `must be a ${env.FIBER_NETWORK} address` })
     }
     if (production && fiberMode === 'fake') ctx.addIssue({ code: 'custom', path: ['FIBER_MODE'], message: 'cannot be fake in production' })
+    if (fiberMode === 'rpc' && !env.FIBER_RPC_URL) ctx.addIssue({ code: 'custom', path: ['FIBER_RPC_URL'], message: 'is required when FIBER_MODE is rpc' })
     let secretKey = env.SECRET_KEY ? keyBytes(env.SECRET_KEY) : null
     if (env.SECRET_KEY && !secretKey) ctx.addIssue({ code: 'custom', path: ['SECRET_KEY'], message: 'must be 32 bytes, as 64 hex characters or 43 base64url characters' })
     if (!env.SECRET_KEY && production) ctx.addIssue({ code: 'custom', path: ['SECRET_KEY'], message: 'is required in production' })

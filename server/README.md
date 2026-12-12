@@ -32,6 +32,7 @@ Every setting is checked at start-up. Anything wrong stops the server with a lis
 - `TRUST_PROXY`: the number of proxies in front of the server. Otherwise every visitor shares one rate limit.
 - `DATABASE_PATH`: on a disk that survives restarts. The folder is created readable by the server's user only.
 - `SECRET_KEY`: 32 random bytes. Back it up next to the database: without it, held spam stakes can't be settled.
+- `FIBER_MODE=rpc` and `FIBER_RPC_URL`: the board's own `fnn` node, for example `http://127.0.0.1:8227`. Keep that port reachable from this server only, because anyone who can call the node can move its money.
 
 ## How it's put together
 
@@ -125,8 +126,8 @@ Every request to `/api` passes through, in order:
 - **Applying** is limited per IP per hour (`APPLY_LIMIT_PER_HOUR`), since an application is free until its stake is paid.
 - **Fiber** sits behind `src/fiber.ts`:
   - `FIBER_MODE=fake` is an in-memory stand-in that keeps a real node's rules (a settled stake can't be cancelled, and settling needs the right secret). With it, and outside production only, `POST /dev/fiber/pay { applicationId }` plays the applicant paying.
+  - `rpc` (`src/fiberRpc.ts`) is the real client: JSON-RPC to an `fnn` node. Every invoice asks for SHA-256 and a minimum hold of the review window plus 8 hours (see `fiber/README.md` for why). Node errors are logged with the method name only, never the call's parameters, and users see a plain message. An unreachable node, or one silent for 10 seconds, is `503 fiber_unavailable`.
   - `off` refuses anything that moves a stake.
-  - The real node client comes with the integration work.
 
 ## Transparency
 
