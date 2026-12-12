@@ -92,6 +92,21 @@ This needs the forwarder wallet too: a key in `../fiber-testnet/forwarder/key`, 
 
 The testnet charity address is a stand-in the team holds: `ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqgr5e0alqkhpm9duzx6xzdy89a2ezj5l3gdve3yq`. A real charity that accepts CKB has to be chosen before mainnet.
 
+## The bot demo
+
+```bash
+node fiber/bot-demo.ts <job link> [how many]
+```
+
+For the demo video. It plays a bulk-apply bot: many applications to one job with the same cheerful letter, each stake paid from the bot's own Fiber node (`BOT_RPC`, the applicant node by default). It only uses the public API, so the server's per-IP apply limit applies to it like anyone else. Then it prints how much CKB the flood has locked up.
+
+On CKB testnet, 12 Dec 2026, against the full stack (web app, server with the forwarder on, these nodes):
+
+1. `node fiber/bot-demo.ts http://localhost:5180/jobs/<id> 8` on a job with an 8 CKB stake: 8 of 8 applications were staked, with 64 CKB locked on the bot's node.
+2. The employer marked all eight as spam on the review page.
+3. Without anyone touching it, the server's forwarder sent the waiting spam stakes to the charity address in one transfer of 69 CKB: the bot's 64 plus 5 from an earlier run. It's [`0x4589bc4c…da41`](https://testnet.explorer.nervos.org/transaction/0x4589bc4c78b3b49a414969db8888f8d15f8103f8c3d40444f4b167b6aeebda41), committed in about a minute.
+4. The transparency page showed 69 CKB kept for charity, and all nine entries as "Sent to charity".
+
 ## What the server's Fiber client must do
 
 These came out of running the check, and the real client (`server/src/fiberRpc.ts`) follows them:
