@@ -34,7 +34,11 @@ export type Job = {
   status: JobStatus
   responseRate: number | null
   applications: number
+  // True once anyone has paid to apply, or is paying right now: the stake, window and contact rule can't change.
+  termsLocked: boolean
   createdAt: string
+  // The posting employer's logo, or null to show their initials. The real API returns a cacheable URL, not inline data.
+  logoUrl: string | null
 }
 
 export type ApplicationStatus =
@@ -72,7 +76,7 @@ export type Invoice = { invoice: string; paymentHash: string; expiresAt: string 
 
 export type ApplyResult = { application: Application; invoice: Invoice; trackingToken: string }
 
-export type Employer = { id: string; name: string; email: string; company: string }
+export type Employer = { id: string; name: string; email: string; company: string; logoUrl: string | null }
 
 export type Health = {
   ok: boolean
@@ -101,6 +105,8 @@ export type SpamLogEntry = {
 
 export type SignupInput = { name: string; email: string; password: string; company: string }
 export type LoginInput = { email: string; password: string }
+export type ProfileInput = { name: string; company: string }
+export type PasswordInput = { currentPassword: string; newPassword: string }
 
 export type CreateJobInput = {
   title: string
@@ -126,11 +132,17 @@ export type ApiClient = {
   login(input: LoginInput): Promise<Employer>
   logout(): Promise<void>
   me(): Promise<Employer | null>
+  updateProfile(input: ProfileInput): Promise<Employer>
+  changePassword(input: PasswordInput): Promise<void>
+  // A small square image as a data URL (PNG, JPEG or WebP), or null to remove it.
+  updateLogo(logo: string | null): Promise<Employer>
 
   listJobs(): Promise<Job[]>
   getJob(jobId: string): Promise<Job>
   myJobs(): Promise<Job[]>
   createJob(input: CreateJobInput): Promise<Job>
+  // Stake, review window and contact rule can't change once anyone has paid to apply.
+  updateJob(jobId: string, input: CreateJobInput): Promise<Job>
   closeJob(jobId: string): Promise<{ job: Job; refunded: number }>
 
   apply(jobId: string, input: ApplyInput): Promise<ApplyResult>

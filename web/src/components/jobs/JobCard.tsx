@@ -1,17 +1,28 @@
 import { Link } from 'react-router'
 import type { Job } from '../../api/types'
 import { formatAgo, formatMoney } from '../../lib/format'
+import { CompanyLogo } from '../ui/CompanyLogo'
 import { JobTags } from './JobTags'
 import { ResponseRate } from './ResponseRate'
 
-export function JobCard({ job, now }: { job: Job; now: number }) {
+// preview renders the card without a link, for the post-a-job form.
+export function JobCard({ job, now, preview }: { job: Job; now: number; preview?: boolean }) {
   return (
     // wrap-anywhere: a pasted link or other unbroken text wraps instead of widening the page.
     <article className="card-glow group relative flex min-w-0 flex-col gap-5 rounded-lg border border-line bg-raised/70 p-6 wrap-anywhere sm:p-7">
-      <div className="flex flex-col-reverse items-start gap-3 sm:flex-row sm:justify-between sm:gap-4">
-        <div className="flex w-full min-w-0 flex-col gap-1 sm:w-auto">
-          <span className="truncate text-small font-medium text-muted">{job.company}</span>
-          <h2 className="font-display text-h2 font-medium text-ink">
+      <div className="flex items-center justify-between gap-4">
+        <CompanyLogo name={job.company} src={job.logoUrl} />
+        <span className="mono-label shrink-0 rounded-full border border-line-brand/40 bg-brand-subtle px-2.5 py-1 text-brand-ink">
+          Stake {formatMoney(job.stake)}
+        </span>
+      </div>
+
+      <div className="-mt-1 flex min-w-0 flex-col gap-1">
+        <span className="truncate text-small font-medium text-muted">{job.company}</span>
+        <h2 className="font-display text-h2 font-medium text-ink">
+          {preview ? (
+            <span>{job.title}</span>
+          ) : (
             <Link
               to={`/jobs/${encodeURIComponent(job.id)}`}
               className="outline-none after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-line-brand"
@@ -20,11 +31,8 @@ export function JobCard({ job, now }: { job: Job; now: number }) {
                 {job.title}
               </span>
             </Link>
-          </h2>
-        </div>
-        <span className="mono-label shrink-0 rounded-full border border-line-brand/40 bg-brand-subtle px-2.5 py-1 text-brand-ink">
-          Stake {formatMoney(job.stake)}
-        </span>
+          )}
+        </h2>
       </div>
 
       <JobTags job={job} className="-mt-1" />

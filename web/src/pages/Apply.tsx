@@ -68,7 +68,7 @@ export function Apply() {
       )}
 
       {job && job.status === 'open' && (
-        <div className="grid gap-10 lg:grid-cols-[1fr_340px] lg:items-start">
+        <div className="grid grid-cols-1 gap-10 wrap-anywhere lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
           <div className="min-w-0">
             {step === 'details' && <ResumeNotice jobId={job.id} />}
             {step === 'details' && (

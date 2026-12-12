@@ -5,6 +5,7 @@ import { ApiError, errorMessage } from '../api/errors'
 import { useQuery } from '../api/useQuery'
 import { JobTags } from '../components/jobs/JobTags'
 import { ResponseRate } from '../components/jobs/ResponseRate'
+import { CompanyLogo } from '../components/ui/CompanyLogo'
 import { Button, ButtonLink } from '../components/ui/Button'
 import { formatAgo, formatMoney } from '../lib/format'
 import { contactLabels } from '../lib/jobMeta'
@@ -35,10 +36,13 @@ export function JobPage() {
       )}
 
       {job && !loading && (
-        <div className="grid gap-12 lg:grid-cols-[1fr_380px] lg:items-start">
+        <div className="grid grid-cols-1 gap-12 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
           <article className="flex flex-col gap-10">
             <header className="flex flex-col gap-4">
-              <span className="text-body font-medium text-muted">{job.company}</span>
+              <span className="flex items-center gap-3">
+                <CompanyLogo name={job.company} src={job.logoUrl} size="md" />
+                <span className="text-body font-medium text-muted">{job.company}</span>
+              </span>
               <h1 className="font-display text-h1 font-bold sm:text-section">{job.title}</h1>
               <JobTags job={job} />
               <p className="flex flex-wrap gap-x-4 gap-y-1 text-small text-muted">

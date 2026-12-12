@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { scrollToSection } from '../../lib/scroll'
+import { AuthProvider } from '../auth/AuthProvider'
 import { FiberBanner } from './FiberBanner'
 import { Footer } from './Footer'
 import { Header } from './Header'
@@ -49,23 +50,25 @@ export function Layout() {
   }, [pathname])
 
   return (
-    <div className="bg-protocol relative isolate flex min-h-dvh flex-col">
-      <div className="protocol-glow" aria-hidden="true" />
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-40 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2"
-      >
-        Skip to content
-      </a>
-      <Header />
-      <FiberBanner />
-      <main id="main" className="flex-1">
-        <div key={pathname} className="animate-page-in">
-          <Outlet />
-        </div>
-      </main>
-      <Footer />
-      <ScrollRestoration />
-    </div>
+    <AuthProvider>
+      <div className="bg-protocol relative isolate flex min-h-dvh flex-col">
+        <div className="protocol-glow" aria-hidden="true" />
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-40 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2"
+        >
+          Skip to content
+        </a>
+        <Header />
+        <FiberBanner />
+        <main id="main" className="flex-1">
+          <div key={pathname} className="animate-page-in">
+            <Outlet />
+          </div>
+        </main>
+        <Footer />
+        <ScrollRestoration />
+      </div>
+    </AuthProvider>
   )
 }

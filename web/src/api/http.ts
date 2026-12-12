@@ -1,10 +1,11 @@
 import { ApiError, type ApiErrorCode } from './errors'
+import { SESSION_ENDED } from './session'
 import type { ApiClient } from './types'
 
 const BASE = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '')
 const TIMEOUT_MS = 15_000
 
-type Method = 'GET' | 'POST'
+type Method = 'GET' | 'POST' | 'PATCH'
 type Options = { body?: unknown; headers?: Record<string, string> }
 
 type Raw = { ok: boolean; status: number; text: string }
@@ -92,6 +93,10 @@ async function request<T>(method: Method, path: string, options: Options = {}, r
     csrfPromise = null
     return request<T>(method, path, options, true)
   }
+  // A wrong password at log in is not a lost session.
+  if (error.code === 'unauthorized' && path !== '/auth/login' && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(SESSION_ENDED))
+  }
   throw error
 }
 
@@ -117,10 +122,17 @@ export function createHttpApi(): ApiClient {
       }
     },
 
+    updateProfile: async (input) => (await request<{ employer: ApiClientEmployer }>('PATCH', '/employer/me', { body: input })).employer,
+    updateLogo: async (logo) => (await request<{ employer: ApiClientEmployer }>('POST', '/employer/logo', { body: { logo } })).employer,
+    changePassword: async (input) => {
+      await request('POST', '/auth/password', { body: input })
+    },
+
     listJobs: async () => (await request<{ jobs: ApiClientJob[] }>('GET', '/jobs')).jobs,
     getJob: async (jobId) => (await request<{ job: ApiClientJob }>('GET', `/jobs/${enc(jobId)}`)).job,
     myJobs: async () => (await request<{ jobs: ApiClientJob[] }>('GET', '/employer/jobs')).jobs,
     createJob: async (input) => (await request<{ job: ApiClientJob }>('POST', '/jobs', { body: input })).job,
+    updateJob: async (jobId, input) => (await request<{ job: ApiClientJob }>('PATCH', `/jobs/${enc(jobId)}`, { body: input })).job,
     closeJob: (jobId) => request('POST', `/jobs/${enc(jobId)}/close`),
 
     apply: (jobId, input) => request('POST', `/jobs/${enc(jobId)}/applications`, { body: input }),

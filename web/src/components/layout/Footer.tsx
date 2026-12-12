@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { apiMode } from '../../api'
+import { useAuth } from '../../api/auth'
 import { Logo } from '../ui/Logo'
 import { HashLink } from './HashLink'
 
@@ -12,6 +13,7 @@ const facts = [
 ]
 
 export function Footer() {
+  const signedIn = useAuth().status === 'in'
   return (
     <footer className="border-t border-line bg-canvas/80">
       <div className="mx-auto grid max-w-7xl grid-cols-2 gap-x-6 gap-y-10 px-4 pt-16 pb-10 sm:px-6 lg:grid-cols-[1.4fr_1fr_1fr_1fr] lg:gap-12">
@@ -43,8 +45,17 @@ export function Footer() {
 
         <Column title="Employers">
           <FooterLink to="/dashboard/jobs/new">Post a job</FooterLink>
-          <FooterLink to="/signup">Create an account</FooterLink>
-          <FooterLink to="/login">Log in</FooterLink>
+          {signedIn ? (
+            <>
+              <FooterLink to="/dashboard">Your jobs</FooterLink>
+              <FooterLink to="/dashboard/account">Account settings</FooterLink>
+            </>
+          ) : (
+            <>
+              <FooterLink to="/signup">Create an account</FooterLink>
+              <FooterLink to="/login">Log in</FooterLink>
+            </>
+          )}
         </Column>
 
         <Column title="Transparency">

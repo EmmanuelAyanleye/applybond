@@ -16,6 +16,8 @@ There are two kinds of caller, and only one of them has an account.
 
 Every request that isn't a GET carries `X-CSRF-Token`. The client gets one from `GET /auth/csrf` → `{ "csrfToken": "…" }` and reuses it. If the server answers `403` with code `csrf_invalid`, the client fetches a fresh token and retries once.
 
+The token also sits in an httpOnly, SameSite=Strict cookie (double submit): another site can make the browser send the cookie but can't read it to fill the header. The server replaces it at log-in and log-out, which is when the client's one retry kicks in.
+
 ## Errors
 
 Every error has the same body:
@@ -52,12 +54,25 @@ A wrong tracking token answers `404`, the same as a missing application, so nobo
 | Method and path | Body | Returns |
 | --- | --- | --- |
 | `GET /auth/csrf` | | `{ csrfToken }` |
-| `POST /auth/signup` | `{ name, email, password, company }` | `{ employer }` and starts a session |
+| `POST /auth/signup` | `{ name, email, password, company }` | `201` `{ employer }` and starts a session |
 | `POST /auth/login` | `{ email, password }` | `{ employer }` and starts a session |
-| `POST /auth/logout` | | empty, ends the session |
-| `GET /auth/me` | | `{ employer }`, or `401` when signed out |
+| `POST /auth/logout` | | `204`, ends the session |
+| `GET /auth/me` | | `{ employer }`, or `{ employer: null }` when signed out |
+| `PATCH /employer/me` | `{ name, company }` | `{ employer }` |
+| `POST /auth/password` | `{ currentPassword, newPassword }` | `204`; this session stays signed in, every other one is ended. A wrong current password is `400 validation_failed`, never `401`, so the employer isn't signed out |
+| `POST /employer/logo` | `{ logo }`, a data URL or `null` to remove it | `{ employer }` |
+| `GET /employers/:id/logo` | | the image, public and cached for a year |
 
-`employer` = `{ id, name, email, company }`. Emails are compared in lower case. Passwords are at least 10 characters.
+`employer` = `{ id, name, email, company, logoUrl }`. Emails are compared in lower case. Passwords are 10 to 200 characters, and a new password must differ from the current one. The email can't be changed yet.
+
+- `/auth/me` answers signed-out visitors with `{ employer: null }`, not an error: every page asks it on load. Routes that need a session answer `401`.
+- A wrong password and an unknown email give the same `401`, and take the same time.
+- Logging in ends any session the browser already had. Sessions last 7 days.
+- Failed log-ins are limited to 5 per email and 20 per IP, per 15 minutes, and sign-ups to 10 per IP per hour. Both answer `429 rate_limited`.
+
+Logos: the app crops the image to 256 × 256 and sends it as a `data:image/png`, `jpeg` or `webp` base64 URL. The server accepts up to 150 kB of image and checks that the bytes really are the type the URL claims (PNG, JPEG or WebP signature), so a script dressed up as an image is refused, and SVG is never accepted. It's served with its own content type, `nosniff` and a no-scripts policy. `logoUrl` is `/api/employers/:id/logo?v=N`: each change bumps `N`, so browsers cache every version for good, and the job list never carries the image itself.
+
+Any `401` other than a wrong password at log in means the session is gone, and the app treats the employer as signed out.
 
 ### Jobs
 
@@ -67,9 +82,10 @@ A wrong tracking token answers `404`, the same as a missing application, so nobo
 | `GET /jobs/:jobId` | anyone | | `{ job }`, open or closed |
 | `GET /employer/jobs` | employer | | `{ jobs }`, their own, open and closed |
 | `POST /jobs` | employer | `{ title, company, description, location, field, type, workplace, stake, reviewWindowHours, contactRequired }` | `{ job }` |
-| `POST /jobs/:jobId/close` | owner | | `{ job, refunded }`, where `refunded` = stakes returned |
+| `PATCH /jobs/:jobId` | owner | the same body as `POST /jobs` | `{ job }` |
+| `POST /jobs/:jobId/close` | owner | | `{ job, refunded }`, where `refunded` = held stakes returned. Open invoices are cancelled too |
 
-`job` = `{ id, title, company, description, location, field, type, workplace, stake, reviewWindowHours, contactRequired, status, responseRate, applications, createdAt }`.
+`job` = `{ id, title, company, description, location, field, type, workplace, stake, reviewWindowHours, contactRequired, status, responseRate, applications, termsLocked, createdAt, logoUrl }`, where `logoUrl` is the posting employer's logo or `null`.
 
 - `field` is one of `engineering`, `design`, `product`, `community`, `marketing`, `writing`, `operations`.
 - `type` is `full_time`, `part_time`, `contract` or `internship`. `workplace` is `remote`, `hybrid` or `onsite`.
@@ -77,7 +93,16 @@ A wrong tracking token answers `404`, the same as a missing application, so nobo
 - `stake` = `{ amount, currency }`.
 - `status` is `open` or `closed`.
 - `applications` counts only applications whose stake was paid.
+- `termsLocked` is `true` while the stake, review window and contact rule can't change (see below).
 - `responseRate` is the share of finished applications the employer answered before the window ran out, from 0 to 1, or `null` before any finished.
+
+Editing (`PATCH`) is for open jobs only. Once anyone has paid to apply, or holds an unexpired invoice, the stake, review window and contact rule are locked, because applicants agreed to them; changing them answers `409 invalid_state`. Text, field, type and workplace can always change.
+
+Every applicant gets the terms they saw when they applied:
+
+- The application stores the job's stake and review window when it's created. When its payment lands, the deadline is that stored window from the moment of payment, whatever the job says by then.
+- Closing a job refunds held stakes and cancels open invoices, which become `abandoned`.
+- A payment that still lands for a closed job, or for an invoice already marked `abandoned`, is cancelled at once and the stake goes back. It never becomes `held`.
 
 Closing a job cancels every held stake on it, which refunds them, and stops new applications.
 

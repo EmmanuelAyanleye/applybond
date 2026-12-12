@@ -106,9 +106,10 @@ export function InvoicePanel({ invoice, applicationId, token, stake, onHeld, onR
   if (abandoned) {
     return (
       <div role="alert" className="flex flex-col items-start gap-4 rounded-lg border border-held-ink/40 bg-held/40 p-6">
-        <span className="mono-label text-held-ink">Invoice expired</span>
+        <span className="mono-label text-held-ink">Invoice cancelled</span>
         <p className="text-body text-ink">
-          This invoice wasn't paid in time, so nothing was taken from your wallet. Start again to get a fresh one.
+          This invoice expired, or the job closed, before it was paid, so nothing was taken from your wallet. If the job is
+          still open, start again to get a fresh one.
         </p>
         {onRestart && <Button onClick={onRestart}>Start again</Button>}
       </div>
