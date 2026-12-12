@@ -113,23 +113,22 @@ describe('charity forwarder', () => {
     log.mockRestore()
   })
 
-  it('keeps resending a lost transfer, and only replaces it once it can never land', async () => {
+  it('keeps resending a lost transfer and never replaces it, even when its inputs are already spent', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     spam(70)
     await run()
     const hash = chain.sent[0]!
     chain.statuses.set(hash, 'unknown')
     chain.send = async () => {
-      throw new Error('node busy')
-    }
-    db.prepare('UPDATE charity_forwards SET created_at = 0').run()
-    expect(await run()).toBe('resent')
-    expect(db.prepare('SELECT status FROM charity_forwards').get()).toEqual({ status: 'pending' })
-    chain.send = async () => {
       throw new Error('TransactionFailedToResolve: Resolve failed Dead(OutPoint(0x01))')
     }
-    expect(await run()).toBe('failed')
-    expect(entries()[0]).toMatchObject({ forward_id: null })
+    for (let i = 0; i < 3; i++) expect(await run()).toBe('resent')
+    expect(db.prepare('SELECT status FROM charity_forwards').all()).toEqual([{ status: 'pending' }])
+    expect(chain.prepared).toHaveLength(1)
+    // It was on chain all along: the node catches up, and the entries are sent with that one transfer.
+    chain.statuses.set(hash, 'committed')
+    expect(await run()).toBe('confirmed')
+    expect(entries()[0]).toMatchObject({ forward_tx_hash: hash })
     log.mockRestore()
   })
 

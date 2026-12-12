@@ -40,8 +40,6 @@ export function ckbChain({ url, network, key }: { url: string; network: 'testnet
 
 type Forward = { id: number; tx_hash: string; raw_tx: string; created_at: number }
 
-// A transfer whose inputs were spent by something else can never land, so its stakes can safely go into a new one.
-const deadInputs = (err: Error) => /resolve|dead|unknown ?out ?point/i.test(err.message)
 let running = false
 
 function inTransaction(db: Db, fn: () => void) {
@@ -108,12 +106,13 @@ async function follow(db: Db, chain: CharityChain, f: Forward) {
   }
   if (status === 'rejected') return fail('rejected')
   if (status === 'unknown') {
-    // The node lost it: send the very same transfer again. Only if it can never land does a new one replace it.
+    // The node lost it: send the very same transfer again, never a new one. If its inputs are already spent, that's
+    // usually this transfer on chain before the node says so; a new transfer could pay the charity twice, so it
+    // keeps waiting, and a person checks the wallet if it never commits.
     try {
       await chain.send(f.raw_tx)
     } catch (err) {
-      if (deadInputs(err as Error)) return fail('its inputs were spent elsewhere')
-      console.error(`Charity transfer ${f.tx_hash} not sent yet: ${(err as Error).message}`)
+      console.error(`Charity transfer ${f.tx_hash} not resent (${(err as Error).message}); waiting for the node to report it. Check the forwarder wallet if it never commits.`)
     }
     return 'resent'
   }
