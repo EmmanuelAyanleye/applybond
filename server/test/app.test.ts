@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { errorOf, SITE, startServer } from './helpers.ts'
+import { client, errorOf, SITE, startServer } from './helpers.ts'
 
 let s: Awaited<ReturnType<typeof startServer>>
 beforeAll(async () => {
@@ -7,8 +7,8 @@ beforeAll(async () => {
 })
 afterAll(() => s.close())
 
-const post = (path: string, body: string, headers: Record<string, string> = {}) =>
-  fetch(`${s.base}${path}`, { method: 'POST', body, headers: { 'Content-Type': 'application/json', ...headers } })
+// Writes go through a client that carries the CSRF token, so these tests reach the checks after it.
+const post = (path: string, body: string, headers: Record<string, string> = {}) => client(s.base).post(path, body, headers)
 
 describe('health', () => {
   it('reports the API, database and Fiber node', async () => {
@@ -77,11 +77,7 @@ describe('documented errors for bad input', () => {
   })
 
   it('a form post → 415 bad_request', async () => {
-    const res = await fetch(`${s.base}/api/health`, {
-      method: 'POST',
-      body: 'a=b',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    })
+    const res = await client(s.base).raw('POST', '/api/health', 'a=b', { 'Content-Type': 'application/x-www-form-urlencoded' })
     expect(await errorOf(res)).toEqual({ status: 415, code: 'bad_request', message: 'Send the request body as JSON.' })
   })
 
@@ -131,7 +127,9 @@ describe('origins', () => {
 describe('rate limits', () => {
   it('limits writes per minute with a documented 429', async () => {
     const limited = await startServer({ WRITE_LIMIT_PER_MINUTE: '3' })
-    const send = () => fetch(`${limited.base}/api/health`, { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } })
+    const c = client(limited.base)
+    await c.token()
+    const send = () => c.post('/api/health', '{}')
     for (let i = 0; i < 3; i++) expect((await send()).status).toBe(404)
     const res = await send()
     expect(await errorOf(res)).toEqual({

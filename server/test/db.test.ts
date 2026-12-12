@@ -4,6 +4,9 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { migrate, openDb, type Db } from '../src/db/index.ts'
 
+// Every migration file, in the order they run.
+const ALL = ['001_initial.sql', '002_session_csrf.sql']
+
 let db: Db
 beforeEach(() => {
   db = openDb(':memory:')
@@ -81,13 +84,13 @@ describe('migrations', () => {
 
   it('runs each migration once', () => {
     expect(migrate(db)).toEqual([])
-    expect(db.prepare('SELECT count(*) AS n FROM schema_migrations').get()).toEqual({ n: 1 })
+    expect(db.prepare('SELECT count(*) AS n FROM schema_migrations').get()).toEqual({ n: ALL.length })
   })
 
   it('works on a file, creating its folder', () => {
     const dir = mkdtempSync(join(tmpdir(), 'applybond-'))
     const file = openDb(join(dir, 'nested', 'test.db'))
-    expect(migrate(file)).toEqual(['001_initial.sql'])
+    expect(migrate(file)).toEqual(ALL)
     expect(file.prepare('PRAGMA journal_mode').get()).toEqual({ journal_mode: 'wal' })
     file.close()
     rmSync(dir, { recursive: true })

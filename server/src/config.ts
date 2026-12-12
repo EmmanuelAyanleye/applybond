@@ -21,6 +21,7 @@ const schema = z
     FIBER_NETWORK: z.enum(['testnet', 'mainnet']).default('testnet'),
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(300),
     WRITE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(30),
+    SIGNUP_LIMIT_PER_HOUR: z.coerce.number().int().min(1).default(10),
   })
   .transform((env, ctx) => {
     const raw = env.WEB_ORIGIN ?? (env.NODE_ENV === 'production' ? '' : 'http://localhost:5173')

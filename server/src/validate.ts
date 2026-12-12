@@ -1,4 +1,4 @@
-import type { z } from 'zod'
+import { z } from 'zod'
 import { badRequest } from './errors.ts'
 
 // Checks untrusted input against a schema. A failure becomes the documented 400, using the
@@ -12,3 +12,7 @@ export function parse<S extends z.ZodType>(schema: S, input: unknown): z.output<
   const custom = issue && issue.message && !/^(Invalid|Expected|Too (big|small)|Required|Unrecognized)/i.test(issue.message)
   throw badRequest(custom ? issue.message : field ? `Check the ${field} field.` : 'Check what you sent.')
 }
+
+// A required, trimmed text field whose messages name what's missing.
+export const requiredText = (label: string, max: number) =>
+  z.string({ error: `Enter your ${label}.` }).trim().min(1, `Enter your ${label}.`).max(max, `Keep your ${label} under ${max} characters.`)

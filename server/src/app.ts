@@ -1,8 +1,11 @@
 import express from 'express'
 import type { Config } from './config.ts'
 import type { Db } from './db/index.ts'
+import { requireCsrf } from './auth/csrf.ts'
 import { errorHandler, unknownRoute } from './errors.ts'
 import type { FiberClient } from './fiber.ts'
+import { authRoutes } from './routes/auth.ts'
+import { employerRoutes, logoUploadRoute } from './routes/employer.ts'
 import { healthRoutes } from './routes/health.ts'
 import { cors, noStore, rateLimits, requireJson, securityHeaders } from './security.ts'
 
@@ -20,9 +23,10 @@ export function createApp(deps: Deps) {
   app.set('query parser', 'simple')
 
   const api = express.Router()
-  api.use(securityHeaders, noStore, cors(deps.config), ...rateLimits(deps.config), requireJson)
+  api.use(securityHeaders, noStore, cors(deps.config), ...rateLimits(deps.config), requireJson, requireCsrf(deps.config))
+  api.use(logoUploadRoute(deps))
   api.use(express.json({ limit: BODY_LIMIT, strict: true }))
-  api.use(healthRoutes(deps))
+  api.use(healthRoutes(deps), authRoutes(deps), employerRoutes(deps))
   api.use(unknownRoute)
 
   app.use('/api', api)

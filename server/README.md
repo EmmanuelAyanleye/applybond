@@ -43,6 +43,8 @@ Every setting is checked at start-up. Anything wrong stops the server with a lis
 | `src/validate.ts` | `parse(schema, input)`: every route checks its input with this |
 | `src/security.ts` | Security headers, origin check, rate limits, JSON-only writes |
 | `src/db/` | Opening SQLite (Node's built-in driver), and migrations |
+| `src/auth/` | Password hashing, sessions, CSRF tokens, cookies |
+| `src/employers.ts` | What the API shows about an employer |
 | `src/fiber.ts` | What the API needs from a Fiber node; the real client comes with the integration work |
 | `src/routes/` | One file per area of the API |
 
@@ -51,9 +53,33 @@ Every request to `/api` passes through, in order:
 2. the origin check
 3. rate limits (all requests, then writes)
 4. a JSON-only check on writes
-5. a 16 kB body limit
-6. the route
-7. the error handler
+5. the CSRF check on writes
+6. the logo upload, which has its own 220 kB body limit
+7. a 16 kB body limit for everything else
+8. the route
+9. the error handler
+
+## Employer accounts
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /auth/csrf` | Gives the page its CSRF token |
+| `POST /auth/signup` | Creates the account and signs in (201) |
+| `POST /auth/login` | Signs in |
+| `POST /auth/logout` | Signs out (204) |
+| `GET /auth/me` | The signed-in employer, or 401 |
+| `POST /auth/password` | Changes the password and signs out every other device (204) |
+| `PATCH /employer/me` | Changes name and company |
+| `POST /employer/logo` | Saves or removes the logo |
+| `GET /employers/:id/logo` | Serves a logo, cached for a year per version |
+
+- **Passwords:** argon2id from Node's own `crypto` (19 MiB, 2 passes), stored in the standard PHC format. A wrong email takes as long as a wrong password.
+- **Sessions:** a random 32-byte token in an httpOnly, SameSite=Lax cookie that lasts 7 days. The database keeps only its SHA-256. Logging in ends the browser's previous session. In production the cookie is Secure and named `__Host-ab_session`.
+- **CSRF:** double-submit. The token sits in an httpOnly, SameSite=Strict cookie; the page reads it from `GET /auth/csrf` and echoes it in `X-CSRF-Token`. It's replaced at log-in and log-out, and the web client then refreshes it once automatically.
+- **Limits:**
+  - failed log-ins: 5 per email and 20 per IP, per 15 minutes
+  - new accounts: `SIGNUP_LIMIT_PER_HOUR` per IP
+- **Logos:** a PNG, JPEG or WebP data URL up to 150 kB. The bytes must really be that type, and SVG is refused. Each change bumps a version in the URL.
 
 ## Database
 
@@ -61,10 +87,7 @@ SQLite through `node:sqlite`, in WAL mode with foreign keys on. Migrations live 
 
 Amounts are stored as whole shannons (1 CKB = 100,000,000) and times as milliseconds since 1970, so sums and comparisons are exact. The API turns them into decimal strings and ISO dates. The schema also refuses impossible states on its own: a stake held without a review deadline, a rejected application whose stake wasn't refunded, a currency other than CKB.
 
-The schema is built so that no secret is stored as it is. B2 and B4 fill these in:
-- passwords are stored as argon2id hashes
-- session cookies and tracking tokens as SHA-256 hashes
-- hold-invoice secrets encrypted with a server key
+No secret is stored as it is: passwords are argon2id hashes and session tokens are SHA-256 hashes. B4 adds tracking tokens, stored as SHA-256, and hold-invoice secrets, encrypted with a server key.
 
 ## Deploying (notes for S1)
 
