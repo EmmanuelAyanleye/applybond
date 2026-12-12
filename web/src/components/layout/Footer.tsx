@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { apiMode } from '../../api'
 import { Logo } from '../ui/Logo'
+import { HashLink } from './HashLink'
 
 const facts = [
   ['Network', 'CKB testnet'],
@@ -32,7 +33,11 @@ export function Footer() {
 
         <Column title="Applicants">
           <FooterLink to="/jobs">Browse jobs</FooterLink>
-          <FooterLink to="/#how-it-works">How it works</FooterLink>
+          <li>
+            <HashLink id="how-it-works" className="text-small text-ink/80 transition hover:text-brand-ink">
+              How it works
+            </HashLink>
+          </li>
         </Column>
 
         <Column title="Employers">

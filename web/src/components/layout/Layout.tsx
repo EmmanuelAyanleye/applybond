@@ -1,11 +1,21 @@
 import { useEffect } from 'react'
 import { Outlet, ScrollRestoration, useLocation } from 'react-router'
+import { scrollToSection } from '../../lib/scroll'
 import { FiberBanner } from './FiberBanner'
 import { Footer } from './Footer'
 import { Header } from './Header'
 
 export function Layout() {
-  const { pathname } = useLocation()
+  const location = useLocation()
+  const { pathname } = location
+  const scrollTo = (location.state as { scrollTo?: string } | null)?.scrollTo
+
+  // Arriving from another page via a section link: land on the page, then glide to the section.
+  useEffect(() => {
+    if (!scrollTo) return
+    const t = setTimeout(() => scrollToSection(scrollTo), 80)
+    return () => clearTimeout(t)
+  }, [location.key, scrollTo])
 
   // Cards with the card-glow class get a spotlight that follows the pointer.
   useEffect(() => {
@@ -50,7 +60,9 @@ export function Layout() {
       <Header />
       <FiberBanner />
       <main id="main" className="flex-1">
-        <Outlet />
+        <div key={pathname} className="animate-page-in">
+          <Outlet />
+        </div>
       </main>
       <Footer />
       <ScrollRestoration />
