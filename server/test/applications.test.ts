@@ -314,6 +314,22 @@ describe('watchers', () => {
     expect(await tracked(a)).toMatchObject({ status: 'abandoned', stake: { state: 'unpaid' } })
   })
 
+  it('closes a job whose open invoice already expired in Fiber, without cancelling it again', async () => {
+    const { c, job } = await employerWithJob()
+    const a = await apply(job.id)
+    fiber.invoices.get(a.invoice.paymentHash)!.status = 'expired'
+    const cancel = fiber.cancelInvoice
+    let calls = 0
+    fiber.cancelInvoice = async (hash) => {
+      calls++
+      return cancel(hash)
+    }
+    expect((await c.post(`/api/jobs/${job.id}/close`)).status).toBe(200)
+    fiber.cancelInvoice = cancel
+    expect(calls).toBe(0)
+    expect((await tracked(a)).status).toBe('abandoned')
+  })
+
   it('records a stake paid just before the job closed as refunded', async () => {
     const { c, job } = await employerWithJob()
     const a = await apply(job.id)
