@@ -6,6 +6,13 @@ import { fromShannons } from './money.ts'
 import { requiredText } from './validate.ts'
 
 export const INVOICE_SECONDS = 30 * 60
+
+// Cancels a held stake's invoice, which sends it back, and says how long Fiber took (for the public stats).
+export async function releaseStake(fiber: Deps['fiber'], paymentHash: string) {
+  const start = performance.now()
+  await fiber.cancelInvoice(paymentHash)
+  return Math.round(performance.now() - start)
+}
 const HOUR = 3_600_000
 
 export const STATUSES = ['awaiting_stake', 'held', 'accepted', 'rejected', 'withdrawn', 'closed', 'expired', 'spam', 'abandoned'] as const
@@ -138,8 +145,10 @@ export async function syncApplication({ db, fiber }: Pick<Deps, 'db' | 'fiber'>,
         const status = await fiber.invoiceStatus(row.payment_hash)
         if (status === 'received' && row.job_status === 'closed') {
           // Paid after the job closed: the stake goes straight back.
-          await fiber.cancelInvoice(row.payment_hash)
-          db.prepare("UPDATE applications SET status = 'closed', stake_state = 'refunded', updated_at = ? WHERE id = ? AND status = 'awaiting_stake'").run(now, id)
+          const ms = await releaseStake(fiber, row.payment_hash)
+          db.prepare(
+            "UPDATE applications SET status = 'closed', stake_state = 'refunded', refund_ms = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_stake'",
+          ).run(ms, now, id)
         } else if (status === 'received') {
           db.prepare(
             "UPDATE applications SET status = 'held', stake_state = 'held', review_deadline = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_stake'",
@@ -149,8 +158,12 @@ export async function syncApplication({ db, fiber }: Pick<Deps, 'db' | 'fiber'>,
           db.prepare("UPDATE applications SET status = 'abandoned', updated_at = ? WHERE id = ? AND status = 'awaiting_stake'").run(now, id)
         }
       } else if (row.status === 'held' && row.review_deadline !== null && row.review_deadline <= now) {
-        await fiber.cancelInvoice(row.payment_hash)
-        db.prepare("UPDATE applications SET status = 'expired', stake_state = 'refunded', updated_at = ? WHERE id = ? AND status = 'held'").run(now, id)
+        const ms = await releaseStake(fiber, row.payment_hash)
+        db.prepare("UPDATE applications SET status = 'expired', stake_state = 'refunded', refund_ms = ?, updated_at = ? WHERE id = ? AND status = 'held'").run(
+          ms,
+          now,
+          id,
+        )
       }
     } catch (err) {
       if (!(err instanceof HttpError)) throw err

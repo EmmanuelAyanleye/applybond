@@ -5,7 +5,7 @@ import { z } from 'zod'
 import type { Deps } from '../app.ts'
 import { csrfRoute, issueCsrf } from '../auth/csrf.ts'
 import { DUMMY_HASH, hashPassword, verifyPassword } from '../auth/password.ts'
-import { endSession, requireEmployer, startSession } from '../auth/session.ts'
+import { endSession, requireEmployer, sessionOf, startSession } from '../auth/session.ts'
 import { type EmployerRow, employerById, publicEmployer } from '../employers.ts'
 import { badRequest, HttpError } from '../errors.ts'
 import { parse, requiredText as text } from '../validate.ts'
@@ -101,8 +101,10 @@ export function authRoutes({ db, config }: Deps) {
     res.status(204).end()
   })
 
-  router.get('/auth/me', signedIn, (_req, res) => {
-    res.json({ employer: publicEmployer(employerById(db, res.locals.employer.id)) })
+  // Signed out is a normal answer here, not an error: every page asks this on load.
+  router.get('/auth/me', (req, res) => {
+    const session = sessionOf(db, config, req)
+    res.json({ employer: session ? publicEmployer(employerById(db, session.id)) : null })
   })
 
   // Other devices are signed out, in case the old password was the reason for the change.

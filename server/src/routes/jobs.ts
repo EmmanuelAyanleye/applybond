@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { Router } from 'express'
-import { withLock } from '../applications.ts'
+import { releaseStake, withLock } from '../applications.ts'
 import type { Deps } from '../app.ts'
 import { requireEmployer } from '../auth/session.ts'
 import { HttpError } from '../errors.ts'
@@ -99,7 +99,7 @@ export function jobRoutes({ db, config, fiber }: Deps) {
       payment_hash: string
     }[]
     const refund = db.prepare(
-      "UPDATE applications SET status = 'closed', stake_state = 'refunded', updated_at = ? WHERE id = ? AND status = 'held'",
+      "UPDATE applications SET status = 'closed', stake_state = 'refunded', refund_ms = ?, updated_at = ? WHERE id = ? AND status = 'held'",
     )
     let refunded = 0
     for (const app of held) {
@@ -107,8 +107,8 @@ export function jobRoutes({ db, config, fiber }: Deps) {
       refunded += await withLock(app.id, async () => {
         const still = db.prepare("SELECT 1 FROM applications WHERE id = ? AND status = 'held'").get(app.id)
         if (!still) return 0
-        await fiber.cancelInvoice(app.payment_hash)
-        return Number(refund.run(Date.now(), app.id).changes)
+        const ms = await releaseStake(fiber, app.payment_hash)
+        return Number(refund.run(ms, Date.now(), app.id).changes)
       })
     }
     const now = Date.now()

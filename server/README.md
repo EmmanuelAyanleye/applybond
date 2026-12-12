@@ -128,6 +128,24 @@ Every request to `/api` passes through, in order:
   - `off` refuses anything that moves a stake.
   - The real node client comes with the integration work.
 
+## Transparency
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /stats` | Stakes held, refunded and sent to charity, the typical refund time, and the charity address |
+| `GET /spam-log?page&limit&jobId&since&status&hash` | The public spam log, 20 a page by default, newest first |
+
+- Every amount is summed from the database in shannons, so the page always matches the tables to the shannon.
+- **Typical refund time** is the median of the last 200 refunds, timed from the decision to Fiber confirming the hold was cancelled. Each refund path records its own time.
+- **The spam log** carries the job, amount, payment hash, flag time and forwarding hash, and nothing that leads back to an applicant.
+  - filters: `jobId` (closed jobs too), `since` = `7d` / `30d` / `all`, `status` = `waiting` / `sent` / `all`, and `hash` (part of a payment or forwarding hash, any letter case)
+  - a page past the end gives the last page
+  - the `jobs` field lists every job in the log, for the filter
+- `CHARITY_ADDRESS` is checked as a CKB address for the right network. It's `null` until it's set.
+- Forwarding settled stakes to the charity, and filling `forward_tx_hash`, comes with the integration work.
+
+`GET /auth/me` answers `{ "employer": null }` when no one is signed in, not 401: every page asks it on load, and an error there would show up in every visitor's console.
+
 ## Database
 
 SQLite through `node:sqlite`, in WAL mode with foreign keys on. Migrations live in `src/db/migrations` as `NNN_name.sql`. They run in order at start-up, each in a transaction. A merged migration is never edited: changes go in a new file.

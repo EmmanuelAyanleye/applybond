@@ -10,6 +10,7 @@ import {
   checkContact,
   INVOICE_SECONDS,
   publicApplication,
+  releaseStake,
   SELECT,
   STATUSES,
   sweep,
@@ -124,10 +125,10 @@ export function applicationRoutes(deps: Deps) {
     await withLock(row.id, async () => {
       const now = applicationRow(db, row.id)
       if (now.status !== 'held') throw new HttpError(409, 'invalid_state', 'You can only withdraw while your stake is held.')
-      await fiber.cancelInvoice(now.payment_hash)
+      const ms = await releaseStake(fiber, now.payment_hash)
       const done = db
-        .prepare("UPDATE applications SET status = 'withdrawn', stake_state = 'refunded', updated_at = ? WHERE id = ? AND status = 'held'")
-        .run(Date.now(), row.id)
+        .prepare("UPDATE applications SET status = 'withdrawn', stake_state = 'refunded', refund_ms = ?, updated_at = ? WHERE id = ? AND status = 'held'")
+        .run(ms, Date.now(), row.id)
       if (!done.changes) throw changed()
     })
     res.json({ application: publicApplication(applicationRow(db, row.id)) })
@@ -175,10 +176,12 @@ export function applicationRoutes(deps: Deps) {
           throw err
         }
       } else {
-        await fiber.cancelInvoice(row.payment_hash)
+        const ms = await releaseStake(fiber, row.payment_hash)
         const done = db
-          .prepare("UPDATE applications SET status = ?, stake_state = 'refunded', decision_reason = ?, updated_at = ? WHERE id = ? AND status = 'held'")
-          .run(decision === 'accept' ? 'accepted' : 'rejected', reason, now, row.id)
+          .prepare(
+            "UPDATE applications SET status = ?, stake_state = 'refunded', decision_reason = ?, refund_ms = ?, updated_at = ? WHERE id = ? AND status = 'held'",
+          )
+          .run(decision === 'accept' ? 'accepted' : 'rejected', reason, ms, now, row.id)
         if (!done.changes) throw changed()
       }
     })
