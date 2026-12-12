@@ -1,8 +1,9 @@
 import { cn } from '../../lib/cn'
 
-export type StakeState = 'held' | 'refunded' | 'spam'
+export type StakeState = 'pending' | 'held' | 'refunded' | 'spam'
 
 const styles: Record<StakeState, { label: string; className: string }> = {
+  pending: { label: 'Waiting for stake', className: 'bg-chain-subtle text-chain' },
   held: { label: 'Stake held', className: 'bg-held text-held-ink' },
   refunded: { label: 'Refunded', className: 'bg-refunded text-refunded-ink' },
   spam: { label: 'Sent to charity', className: 'bg-spam text-spam-ink' },

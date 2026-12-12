@@ -14,6 +14,7 @@ type Props = {
 }
 
 const titles: Record<StakeState, string> = {
+  pending: 'Stake not paid yet',
   held: 'Stake locked',
   refunded: 'Stake returned',
   spam: 'Stake sent to charity',

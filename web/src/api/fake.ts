@@ -1,9 +1,11 @@
 import { ApiError } from './errors'
-import { jobFields, jobTypes, workplaces } from './types'
+import { contactRules, jobFields, jobTypes, workplaces } from './types'
 import type {
   ApiClient,
   Application,
   ApplicationStatus,
+  ApplyInput,
+  ContactRule,
   CreateJobInput,
   Employer,
   Job,
@@ -11,10 +13,9 @@ import type {
   Stats,
 } from './types'
 
-// A browser-only stand-in for the API. Same contract as docs/API.md, state kept in sessionStorage.
+// A browser-only stand-in for the API. Same contract as docs/API.md, state kept in localStorage so every tab sees the same data.
 
-const STORAGE_KEY = 'applybond-demo-v4'
-const PAY_AFTER_MS = 4_000
+const STORAGE_KEY = 'applybond-demo-v5'
 const HOUR = 3_600_000
 
 type StoredEmployer = Employer & { passwordHash: string }
@@ -56,12 +57,14 @@ function seed(): Store {
     passwordHash: '9a73d06b04ecb265437bd968ebe258e6477a4bfb6d84eb9fb2a5a2a5e375d2cb',
   }
   type Seed = Pick<Job, 'id' | 'title' | 'company' | 'location' | 'field' | 'type' | 'workplace' | 'description'> & {
+    contact?: ContactRule
     amount: string
     hours: number
     ageHours: number
   }
-  const job = ({ amount, hours, ageHours, ...rest }: Seed): StoredJob => ({
+  const job = ({ amount, hours, ageHours, contact = 'email', ...rest }: Seed): StoredJob => ({
     ...rest,
+    contactRequired: contact,
     stake: { amount, currency: 'CKB' },
     reviewWindowHours: hours,
     status: 'open',
@@ -76,10 +79,10 @@ function seed(): Store {
       field: 'engineering', type: 'full_time', workplace: 'remote', amount: '5', hours: 72, ageHours: 30,
       description: 'Build React screens for a payments dashboard with a small product team. You will pair with a senior engineer every week.' }),
     job({ id: 'job_cm02', title: 'Community manager', company: 'Lagos Chain Guild', location: 'Lagos',
-      field: 'community', type: 'full_time', workplace: 'hybrid', amount: '3', hours: 48, ageHours: 54,
+      field: 'community', type: 'full_time', workplace: 'hybrid', amount: '3', hours: 48, ageHours: 54, contact: 'telegram',
       description: 'Run our Telegram and X communities, plan monthly meetups and turn feedback into product notes.' }),
     job({ id: 'job_sc03', title: 'Smart contract intern', company: 'Cellwise', location: 'Anywhere',
-      field: 'engineering', type: 'internship', workplace: 'remote', amount: '10', hours: 72, ageHours: 8,
+      field: 'engineering', type: 'internship', workplace: 'remote', amount: '10', hours: 72, ageHours: 8, contact: 'both',
       description: 'Write and test CKB scripts in Rust with mentors from the core team. Three-month paid internship.' }),
     job({ id: 'job_ds04', title: 'Product designer', company: 'Stakehouse', location: 'Europe overlap',
       field: 'design', type: 'full_time', workplace: 'remote', amount: '5', hours: 72, ageHours: 96,
@@ -91,13 +94,13 @@ function seed(): Store {
       field: 'writing', type: 'part_time', workplace: 'remote', amount: '2', hours: 48, ageHours: 14,
       description: 'Turn engineering notes into clear tutorials for developers new to CKB and Fiber.' }),
     job({ id: 'job_gm07', title: 'Growth marketer', company: 'Tollgate Pay', location: 'Accra',
-      field: 'marketing', type: 'full_time', workplace: 'onsite', amount: '4', hours: 48, ageHours: 40,
+      field: 'marketing', type: 'full_time', workplace: 'onsite', amount: '4', hours: 48, ageHours: 40, contact: 'both',
       description: 'Plan and run campaigns that bring West African merchants onto our checkout, and measure what works.' }),
     job({ id: 'job_pm08', title: 'Associate product manager', company: 'Nodeway Labs', location: 'Lagos',
       field: 'product', type: 'full_time', workplace: 'onsite', amount: '6', hours: 72, ageHours: 70,
       description: 'Work with engineering and design to ship the next version of our merchant dashboard. Two years of product or analyst experience helps.' }),
     job({ id: 'job_op09', title: 'Operations assistant', company: 'Relay Commerce', location: 'Nairobi',
-      field: 'operations', type: 'part_time', workplace: 'onsite', amount: '2', hours: 24, ageHours: 20,
+      field: 'operations', type: 'part_time', workplace: 'onsite', amount: '2', hours: 24, ageHours: 20, contact: 'telegram',
       description: 'Keep merchant onboarding moving: check documents, chase missing details and keep our trackers up to date.' }),
   ]
 
@@ -118,7 +121,8 @@ function seed(): Store {
       jobTitle: j.title,
       company: j.company,
       name,
-      contact: `${name.toLowerCase().split(' ')[0]}@example.com`,
+      email: j.contactRequired === 'telegram' ? null : `${name.toLowerCase().split(' ')[0]}@example.com`,
+      telegram: j.contactRequired === 'email' ? null : `@${name.toLowerCase().split(' ')[0]}_dev`,
       cvUrl: 'https://example.com/cv.pdf',
       note,
       status,
@@ -166,26 +170,41 @@ function seed(): Store {
   return { employers: [demo], sessionEmployerId: null, jobs, applications, spamLog, fiberDown: false }
 }
 
-function load(): Store {
+let current: Store | null = null
+let currentRaw: string | null = null
+
+function stored(): string | null {
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY)
-    if (raw) return JSON.parse(raw) as Store
+    return localStorage.getItem(STORAGE_KEY)
   } catch {
-    // Storage blocked or corrupt, start fresh.
+    return null
   }
-  return seed()
 }
 
-let current: Store | null = null
-
 // Loaded on first use, so importing this file has no side effects and it can be left out of real builds.
+// Re-read when another tab has written, so a tracking link opened in a new tab finds its application.
 function db(): Store {
-  return (current ??= load())
+  const raw = stored()
+  if (current && raw === currentRaw) return current
+  try {
+    if (raw) {
+      current = JSON.parse(raw) as Store
+      currentRaw = raw
+      return current
+    }
+  } catch {
+    // Corrupt data, start fresh below.
+  }
+  current = seed()
+  save()
+  return current
 }
 
 function save() {
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(db()))
+    const raw = JSON.stringify(current ?? db())
+    localStorage.setItem(STORAGE_KEY, raw)
+    currentRaw = raw
   } catch {
     // Private mode can block storage. The demo still works for this page view.
   }
@@ -193,17 +212,10 @@ function save() {
 
 const wait = () => new Promise((r) => setTimeout(r, 250 + Math.random() * 350))
 
-// Plays the part of the real watchers: confirms payments and refunds expired holds.
+// Plays the part of the real watcher that refunds holds nobody decided on in time.
 function tick() {
   const now = Date.now()
   for (const a of db().applications) {
-    if (a.status === 'awaiting_stake' && now - Date.parse(a.createdAt) >= PAY_AFTER_MS) {
-      const job = db().jobs.find((j) => j.id === a.jobId)!
-      a.status = 'held'
-      a.stake.state = 'held'
-      a.reviewDeadline = iso(now + job.reviewWindowHours * HOUR)
-      a.updatedAt = iso(now)
-    }
     if (a.status === 'held' && a.reviewDeadline && Date.parse(a.reviewDeadline) <= now) {
       a.status = 'expired'
       a.stake.state = 'refunded'
@@ -260,6 +272,29 @@ function required(value: string | undefined, field: string, max = 200) {
   return v
 }
 
+function webUrl(value: string) {
+  try {
+    const url = new URL(value)
+    if (url.protocol === 'https:' || url.protocol === 'http:') return value
+  } catch {
+    // Fall through to the error below.
+  }
+  throw new ApiError('bad_request', 'The CV link must be a web address starting with https://', 400)
+}
+
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+const TELEGRAM = /^@?[A-Za-z0-9_]{5,32}$/
+
+function contactDetails(input: ApplyInput, rule: ContactRule) {
+  const email = input.email?.trim() ?? ''
+  const telegram = input.telegram?.trim() ?? ''
+  if (rule !== 'telegram' && !email) throw new ApiError('bad_request', 'This employer needs your email.', 400)
+  if (rule !== 'email' && !telegram) throw new ApiError('bad_request', 'This employer needs your Telegram handle.', 400)
+  if (email && (email.length > 120 || !EMAIL.test(email))) throw new ApiError('bad_request', 'That email address looks wrong.', 400)
+  if (telegram && !TELEGRAM.test(telegram)) throw new ApiError('bad_request', 'That Telegram handle looks wrong.', 400)
+  return { email: email || null, telegram: telegram ? `@${telegram.replace(/^@/, '')}` : null }
+}
+
 function validateJob(input: CreateJobInput) {
   const amount = Number(input.stake.amount)
   if (!Number.isFinite(amount) || amount <= 0 || amount > 1000) {
@@ -271,6 +306,7 @@ function validateJob(input: CreateJobInput) {
   if (!jobFields.includes(input.field)) throw new ApiError('bad_request', 'Pick a field for this job.', 400)
   if (!jobTypes.includes(input.type)) throw new ApiError('bad_request', 'Pick a job type.', 400)
   if (!workplaces.includes(input.workplace)) throw new ApiError('bad_request', 'Pick where the work happens.', 400)
+  if (!contactRules.includes(input.contactRequired)) throw new ApiError('bad_request', 'Pick which contact detail you need.', 400)
 }
 
 function refund(a: StoredApplication, status: ApplicationStatus) {
@@ -280,6 +316,18 @@ function refund(a: StoredApplication, status: ApplicationStatus) {
 }
 
 export const fakeControls = {
+  // Stands in for the applicant paying the hold invoice from a Fiber wallet.
+  simulatePayment(applicationId: string) {
+    const a = db().applications.find((x) => x.id === applicationId)
+    if (!a || a.status !== 'awaiting_stake') return
+    const job = db().jobs.find((j) => j.id === a.jobId)!
+    const now = Date.now()
+    a.status = 'held'
+    a.stake.state = 'held'
+    a.reviewDeadline = iso(now + job.reviewWindowHours * HOUR)
+    a.updatedAt = iso(now)
+    save()
+  },
   setFiberDown(down: boolean) {
     db().fiberDown = down
     save()
@@ -390,6 +438,7 @@ export function createFakeApi(): ApiClient {
         workplace: input.workplace,
         stake: { amount: String(Number(input.stake.amount)), currency: input.stake.currency },
         reviewWindowHours: input.reviewWindowHours,
+        contactRequired: input.contactRequired,
         status: 'open',
         responseRate: null,
         applications: 0,
@@ -430,8 +479,8 @@ export function createFakeApi(): ApiClient {
         jobTitle: job.title,
         company: job.company,
         name: required(input.name, 'Name', 80),
-        contact: required(input.contact, 'Contact', 120),
-        cvUrl: required(input.cvUrl, 'CV link', 500),
+        ...contactDetails(input, job.contactRequired),
+        cvUrl: webUrl(required(input.cvUrl, 'CV link', 500)),
         note: required(input.note, 'Note', 2000),
         status: 'awaiting_stake',
         stake: { ...job.stake, state: 'unpaid', paymentHash: `0x${randomHex(32)}` },
