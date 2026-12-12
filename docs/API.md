@@ -131,12 +131,28 @@ Applying creates the application as `awaiting_stake` and a Fiber hold invoice fo
 
 ### Transparency
 
-| Method and path | Returns |
-| --- | --- |
-| `GET /stats` | `{ stakesHeld: { count, amount, currency }, refunded: { count, amount }, settledToCharity: { count, amount }, medianRefundSeconds, updatedAt }` |
-| `GET /spam-log` | `{ entries }`, newest first |
+Public, no login. Nothing here identifies an applicant.
 
-A spam-log entry = `{ id, jobId, applicationId, amount, currency, paymentHash, flaggedAt, forwardedToCharity }`.
+`GET /stats` → `{ stakesHeld: { count, amount, currency }, refunded: { count, amount }, settledToCharity: { count, amount }, medianRefundSeconds, charityAddress, updatedAt }`. `charityAddress` is where spam stakes are forwarded, or `null` until it's published. `medianRefundSeconds` is the median of the last 200 refunds, timed from the decision to Fiber confirming the hold was cancelled (each refund records its own time), or `null` before the first. Every amount is summed from the database in shannons, so the figures match it exactly.
+
+`GET /spam-log?page&limit&jobId&since&status&hash` → `{ entries, page, pages, total, jobs }`
+
+| Parameter | Values | Default |
+| --- | --- | --- |
+| `page` | a whole number from 1; past the end gives the last page | `1` |
+| `limit` | 1 to 50 | `20` |
+| `jobId` | any job id in the log, open or closed | all jobs |
+| `since` | `7d`, `30d` or `all` | `all` |
+| `status` | `waiting` (not forwarded yet), `sent` or `all` | `all` |
+| `hash` | part of a payment or forwarding hash, any letter case, `0x` optional | none |
+
+- `total` counts every entry that matches the filters, across all pages.
+- `jobs` lists every job that appears in the log, for the job filter.
+- Entries are newest first.
+
+An entry = `{ id, jobId, jobTitle, company, amount, currency, paymentHash, flaggedAt, forwardTxHash }`. `paymentHash` proves the hold invoice was settled; `forwardTxHash` proves the amount reached the charity address, and is `null` until it's forwarded. Entries carry no application id, name or contact detail.
+
+Spam stakes go to charity in full; ApplyBond keeps none. The server forwards settled amounts to the charity address on a schedule and records the forwarding transaction on each entry. The log needs an index on the flagged time, since it only grows.
 
 ## Statuses and what happens to the stake
 
@@ -149,7 +165,7 @@ A spam-log entry = `{ id, jobId, applicationId, amount, currency, paymentHash, f
 | `withdrawn` | `refunded` | `cancel_invoice` | Applicant withdraws |
 | `closed` | `refunded` | `cancel_invoice` | Employer closes the job |
 | `expired` | `refunded` | `cancel_invoice` | The review window ends with no decision |
-| `spam` | `settled` | `settle_invoice` | Employer marks it as spam; the amount goes to charity |
+| `spam` | `settled` | `settle_invoice`, then a transfer to the charity address | Employer marks it as spam; the amount goes to charity |
 | `abandoned` | `unpaid` | invoice expires | The invoice was never paid |
 
 ## Validation the server must do

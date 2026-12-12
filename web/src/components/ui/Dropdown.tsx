@@ -10,11 +10,13 @@ type Props = {
   onChange: (value: string) => void
   hideLabel?: boolean
   align?: 'left' | 'right'
+  // Fill the container at a fixed width, cutting long labels off, instead of growing with the selection.
+  fill?: boolean
   className?: string
 }
 
 // A styled replacement for <select>, following the listbox pattern so keyboards and screen readers work.
-export function Dropdown({ label, options, value, onChange, hideLabel, align = 'left', className }: Props) {
+export function Dropdown({ label, options, value, onChange, hideLabel, align = 'left', fill, className }: Props) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const id = useId()
@@ -96,14 +98,17 @@ export function Dropdown({ label, options, value, onChange, hideLabel, align = '
         onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={onButtonKey}
         className={cn(
-          'inline-flex h-11 items-center gap-3 rounded-md border bg-surface pr-2.5 pl-3 text-small whitespace-nowrap transition lg:h-9',
+          'inline-flex h-11 items-center gap-3 rounded-md border bg-surface pr-2.5 pl-3 text-small whitespace-nowrap transition',
+          fill ? 'w-full min-w-0 justify-between' : 'lg:h-9',
           changed ? 'border-line-brand/60 text-brand-ink' : 'border-line text-ink hover:border-line-strong',
           open && 'border-line-brand ring-2 ring-brand/20',
         )}
       >
-        {options[selected]?.label}
+        <span className={cn(fill && 'min-w-0 truncate')} title={fill ? options[selected]?.label : undefined}>
+          {options[selected]?.label}
+        </span>
         <svg
-          className={cn('size-3.5 text-muted transition duration-200', open && 'rotate-180')}
+          className={cn('size-3.5 shrink-0 text-muted transition duration-200', open && 'rotate-180')}
           viewBox="0 0 16 16"
           fill="none"
           aria-hidden="true"
@@ -122,8 +127,9 @@ export function Dropdown({ label, options, value, onChange, hideLabel, align = '
           aria-activedescendant={`${id}-opt-${active}`}
           onKeyDown={onListKey}
           className={cn(
-            'absolute top-full z-40 mt-2 max-h-72 min-w-full animate-fade-up overflow-auto rounded-md border border-line bg-raised p-1 shadow-[0_24px_60px_-20px_rgb(0_0_0/0.9)] outline-none',
+            'absolute top-full z-40 mt-2 max-h-72 animate-fade-up overflow-auto rounded-md border border-line bg-raised p-1 shadow-[0_24px_60px_-20px_rgb(0_0_0/0.9)] outline-none',
             align === 'right' ? 'right-0' : 'left-0',
+            fill ? 'w-full' : 'min-w-full',
           )}
         >
           {options.map((o, i) => (
@@ -136,7 +142,8 @@ export function Dropdown({ label, options, value, onChange, hideLabel, align = '
               onPointerMove={() => setActive(i)}
               onClick={() => choose(i)}
               className={cn(
-                'flex cursor-pointer items-center justify-between gap-6 rounded-sm px-3 py-2 text-small whitespace-nowrap',
+                'flex cursor-pointer items-center justify-between gap-6 rounded-sm px-3 py-2 text-small',
+                fill ? 'break-words' : 'whitespace-nowrap',
                 i === active ? 'bg-surface text-ink' : 'text-muted',
                 i === selected && 'text-brand-ink',
               )}

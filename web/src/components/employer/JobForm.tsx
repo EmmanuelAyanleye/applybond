@@ -116,6 +116,7 @@ export function JobForm({ initial, submitLabel, onSubmit, onCancel, lock = null,
                 options={jobFields.map((f) => ({ value: f, label: fieldLabels[f] }))}
                 value={values.field}
                 onChange={(v) => set('field', v as CreateJobInput['field'])}
+                fill
                 className="w-full"
               />
             </div>
