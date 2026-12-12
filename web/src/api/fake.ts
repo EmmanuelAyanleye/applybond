@@ -652,6 +652,7 @@ export function createFakeApi(): ApiClient {
         refunded: { count: refunded.length, amount: sum(refunded) },
         settledToCharity: { count: settled.length, amount: sum(settled) },
         medianRefundSeconds: refunded.length ? 3.4 : null,
+        charityAddress: null,
         updatedAt: iso(Date.now()),
       }
     },

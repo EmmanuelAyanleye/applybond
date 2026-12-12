@@ -86,6 +86,8 @@ export type Stats = {
   refunded: { count: number; amount: string }
   settledToCharity: { count: number; amount: string }
   medianRefundSeconds: number | null
+  // Where settled spam stakes are forwarded. Null until it's published.
+  charityAddress: string | null
   updatedAt: string
 }
 
