@@ -253,18 +253,24 @@ function requireFiber() {
   if (db().fiberDown) throw new ApiError('fiber_unavailable', 'The Fiber node is not responding.', 503)
 }
 
-function required(value: string | undefined, field: string, max = 200) {
-  const v = value?.trim() ?? ''
+function required(value: unknown, field: string, max = 200) {
+  // Anything that isn't text is refused like a missing field, never crashes.
+  const v = typeof value === 'string' ? value.trim() : ''
   if (!v) throw new ApiError('bad_request', `${field} is required.`, 400)
   if (v.length > max) throw new ApiError('bad_request', `${field} is too long.`, 400)
   return v
 }
 
+// A plain decimal with at most 8 places (1 shannon): no exponents, hex or signs.
+const STAKE = /^\d{1,4}(\.\d{1,8})?$/
+
 function validateJob(input: CreateJobInput) {
-  const amount = Number(input.stake.amount)
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 1000) {
-    throw new ApiError('bad_request', 'Stake must be between 0 and 1,000.', 400)
+  const raw = input?.stake?.amount
+  const amount = Number(raw)
+  if (typeof raw !== 'string' || !STAKE.test(raw) || amount <= 0 || amount > 1000) {
+    throw new ApiError('bad_request', 'Stake must be a number above 0 and at most 1,000, with up to 8 decimal places.', 400)
   }
+  if (input.stake.currency !== 'CKB') throw new ApiError('bad_request', 'Stakes are in CKB for now.', 400)
   if (![24, 48, 72].includes(input.reviewWindowHours)) {
     throw new ApiError('bad_request', 'Review window must be 24, 48 or 72 hours.', 400)
   }
@@ -306,7 +312,7 @@ export function createFakeApi(): ApiClient {
       await wait()
       const email = required(input.email, 'Email').toLowerCase()
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ApiError('bad_request', 'Enter a valid email address.', 400)
-      if ((input.password ?? '').length < 10) throw new ApiError('bad_request', 'Use at least 10 characters for your password.', 400)
+      if (typeof input.password !== 'string' || input.password.length < 10) throw new ApiError('bad_request', 'Use at least 10 characters for your password.', 400)
       if (db().employers.some((e) => e.email === email)) {
         throw new ApiError('bad_request', 'An account with that email already exists.', 400)
       }
@@ -326,6 +332,9 @@ export function createFakeApi(): ApiClient {
 
     async login(input) {
       await wait()
+      if (typeof input?.email !== 'string' || typeof input.password !== 'string') {
+        throw new ApiError('unauthorized', 'Email or password is wrong.', 401)
+      }
       const email = input.email.trim().toLowerCase()
       const e = db().employers.find((x) => x.email === email)
       if (!e || e.passwordHash !== (await hashPassword(email, input.password))) {
@@ -486,6 +495,8 @@ export function createFakeApi(): ApiClient {
       if (!a) throw new ApiError('not_found', 'We could not find that application.', 404)
       ownedJob(a.jobId)
       if (a.status !== 'held') throw new ApiError('invalid_state', 'This application already has a decision.', 409)
+      if (!['accept', 'reject', 'spam'].includes(decision)) throw new ApiError('bad_request', 'Decide with accept, reject or spam.', 400)
+      if (reason !== undefined && typeof reason !== 'string') throw new ApiError('bad_request', 'The note must be text.', 400)
       const now = Date.now()
       if (decision === 'spam') {
         a.status = 'spam'
