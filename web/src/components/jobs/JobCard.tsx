@@ -6,9 +6,10 @@ import { ResponseRate } from './ResponseRate'
 
 export function JobCard({ job, now }: { job: Job; now: number }) {
   return (
-    <article className="card-glow group relative flex flex-col gap-5 rounded-lg border border-line bg-raised/70 p-6 sm:p-7">
+    // wrap-anywhere: a pasted link or other unbroken text wraps instead of widening the page.
+    <article className="card-glow group relative flex min-w-0 flex-col gap-5 rounded-lg border border-line bg-raised/70 p-6 wrap-anywhere sm:p-7">
       <div className="flex flex-col-reverse items-start gap-3 sm:flex-row sm:justify-between sm:gap-4">
-        <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex w-full min-w-0 flex-col gap-1 sm:w-auto">
           <span className="truncate text-small font-medium text-muted">{job.company}</span>
           <h2 className="font-display text-h2 font-medium text-ink">
             <Link
