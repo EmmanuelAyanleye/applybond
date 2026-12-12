@@ -32,7 +32,7 @@ export function ApplicationCard({ app, now, onDecide }: { app: Application; now:
   return (
     <article
       className={cn(
-        'card-glow flex flex-col gap-5 rounded-lg border bg-raised/70 p-5 sm:p-6',
+        'card-glow flex min-w-0 flex-col gap-5 rounded-lg border bg-raised/70 p-5 wrap-anywhere sm:p-6',
         held ? (urgent ? 'border-held-ink/50' : 'border-line') : 'border-line opacity-80',
       )}
     >
@@ -62,7 +62,7 @@ export function ApplicationCard({ app, now, onDecide }: { app: Application; now:
       <dl className="flex flex-col gap-2 text-small">
         {app.email && (
           <Row label="Email">
-            <a href={`mailto:${app.email}`} className="break-all text-ink underline-offset-4 hover:text-brand-ink hover:underline">
+            <a href={`mailto:${encodeURIComponent(app.email)}`} className="break-all text-ink underline-offset-4 hover:text-brand-ink hover:underline">
               {app.email}
             </a>
           </Row>

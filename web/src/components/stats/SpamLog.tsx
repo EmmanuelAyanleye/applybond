@@ -22,7 +22,8 @@ const pick = <T extends string>(value: string | null, allowed: readonly T[], fal
   allowed.includes(value as T) ? (value as T) : fallback
 
 // Hashes are hex, so anything else is dropped as it's typed.
-const cleanHash = (value: string) => value.replace(/[^0-9a-fA-Fx]/g, '').slice(0, 66)
+// "0X" counts as "0x": the hash is matched in any letter case, with or without the prefix.
+const cleanHash = (value: string) => value.replace(/^\s*0[xX]/, '0x').replace(/[^0-9a-fA-Fx]/g, '').slice(0, 66)
 
 const ckb = (amount: string) => `${Number(amount).toLocaleString('en', { maximumFractionDigits: 8 })} CKB`
 
@@ -203,9 +204,9 @@ export function SpamLog({ charityAddress }: { charityAddress: string | null }) {
       )}
 
       {entries.length > 0 && (
-        <ol className="grid gap-3 md:grid-cols-2">
+        <ol className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {entries.map((e) => (
-            <li key={e.id} className="flex flex-col gap-4 rounded-lg border border-line bg-raised/70 p-5">
+            <li key={e.id} className="flex min-w-0 flex-col gap-4 rounded-lg border border-line bg-raised/70 p-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-col gap-1">
                   <span className="font-display text-h3 font-medium text-ink">{ckb(e.amount)}</span>

@@ -70,6 +70,13 @@ describe('applicants keep the terms they saw', () => {
   })
 })
 
+describe('applicant emails', () => {
+  it.each(['zed@b.co?subject=URGENT&body=wire-money', 'a&b@example.com', 'ada@example'])('refuses %s', async (email) => {
+    fakeControls.reset()
+    expect(await code(() => createFakeApi().apply('job_fe01', { ...applicant, email }))).toBe('bad_request')
+  })
+})
+
 describe('safeNext', () => {
   it.each(['/dashboard/jobs', '/dashboard?tab=open'])('follows %s', (path) => expect(safeNext(path)).toBe(path))
 

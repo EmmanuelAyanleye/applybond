@@ -201,9 +201,9 @@ function ReviewJob({ jobId }: { jobId: string }) {
               <p className="font-display text-h3 font-medium">{empty[filter]}</p>
             </div>
           ) : (
-            <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {shown.map((a) => (
-                <li key={a.id} className="flex [&>article]:w-full">
+                <li key={a.id} className="flex min-w-0 [&>article]:w-full">
                   <ApplicationCard app={a} now={now} onDecide={(d) => open(a, d)} />
                 </li>
               ))}

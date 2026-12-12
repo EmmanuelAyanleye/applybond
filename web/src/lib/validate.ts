@@ -15,7 +15,8 @@ export function isWebUrl(value: string) {
   }
 }
 
-const email = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+// Same rule as the server: no ? or &, so an address can't prefill a mailto: subject or body.
+const email = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/
 // Telegram usernames: 5 to 32 characters, starting with a letter.
 const handle = /^@?[A-Za-z][A-Za-z0-9_]{4,31}$/
 

@@ -336,7 +336,8 @@ function webUrl(value: string) {
   throw new ApiError('bad_request', 'The CV link must be a web address starting with http:// or https://', 400)
 }
 
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+// Letters, digits and . _ % + - only, so an address can't carry ?subject= or &body= into a mailto: link.
+const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/
 // Telegram usernames: 5 to 32 characters, starting with a letter.
 const TELEGRAM = /^@?[A-Za-z][A-Za-z0-9_]{4,31}$/
 
