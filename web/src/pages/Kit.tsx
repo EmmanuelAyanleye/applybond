@@ -3,15 +3,22 @@ import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Input, Select, Textarea } from '../components/ui/Field'
 import { Logo, LogoMark } from '../components/ui/Logo'
+import { HashChip } from '../components/ui/HashChip'
 import { Modal } from '../components/ui/Modal'
+import { NodeStatus } from '../components/ui/NodeStatus'
+import { StakeLockCard } from '../components/ui/StakeLockCard'
 import { StakeStatus } from '../components/ui/StakeStatus'
 
 // Development-only page for checking components against the Figma file.
 export function Kit() {
   const [open, setOpen] = useState(false)
+  const [sample] = useState(() => {
+    const t = Date.now()
+    return { lockedAt: new Date(t - 26 * 3600_000).toISOString(), refundBy: new Date(t + 46 * 3600_000).toISOString() }
+  })
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-12 px-4 py-12 sm:px-6">
+    <div className="mx-auto flex max-w-7xl flex-col gap-12 px-4 py-12 sm:px-6">
       <h1 className="font-display text-h1 font-bold">UI kit</h1>
 
       <Section title="Logo">
@@ -42,6 +49,30 @@ export function Kit() {
         </div>
       </Section>
 
+      <Section title="On-chain">
+        <div className="flex flex-wrap items-center gap-3">
+          <NodeStatus connected />
+          <NodeStatus connected={false} />
+          <HashChip value="0x9f3c2e7b4d1a6c8e0b5f3a2d9e7c1b4a6f8d0e2c4b6a8f1e3d5c7b9a0e2f4a21e" />
+        </div>
+        <div className="grid max-w-3xl gap-4 sm:grid-cols-2">
+          <StakeLockCard
+            stake={{ amount: '5', currency: 'CKB' }}
+            state="held"
+            paymentHash="0x9f3c2e7b4d1a6c8e0b5f3a2d9e7c1b4a6f8d0e2c4b6a8f1e3d5c7b9a0e2f4a21e"
+            lockedAt={sample.lockedAt}
+            refundBy={sample.refundBy}
+          />
+          <StakeLockCard
+            stake={{ amount: '5', currency: 'CKB' }}
+            state="refunded"
+            paymentHash="0x4b1e7a9c2d5f8e0a3c6b9d2f5a8e1c4b7d0a3f6c9e2b5d8a1f4c7e0b3d6a9c12"
+            lockedAt={sample.lockedAt}
+            refundBy={sample.refundBy}
+          />
+        </div>
+      </Section>
+
       <Section title="Form fields">
         <div className="grid max-w-xl gap-5">
           <Input label="Your name" placeholder="Ada" required />
@@ -67,7 +98,7 @@ export function Kit() {
           <p className="text-small text-muted">Applied for Junior frontend developer</p>
           <div className="flex items-center gap-2">
             <span className="text-small font-semibold">Stake 5 CKB</span>
-            <span className="font-mono text-code text-muted">0x9f3c2e7b...a21e</span>
+            <HashChip value="0x9f3c2e7b4d1a6c8e0b5f3a2d9e7c1b4a6f8d0e2c4b6a8f1e3d5c7b9a0e2f4a21e" kind="Hash" />
           </div>
           <div className="flex gap-2">
             <Button size="sm">Accept</Button>

@@ -3,17 +3,18 @@ import { Link, type LinkProps } from 'react-router'
 import { cn } from '../../lib/cn'
 
 type Variant = 'primary' | 'secondary' | 'danger'
-type Size = 'sm' | 'md'
+type Size = 'sm' | 'md' | 'lg'
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand text-on-brand hover:brightness-110',
-  secondary: 'bg-surface text-ink border border-line hover:bg-canvas',
+  primary: 'bg-brand text-on-brand shadow-glow-sm hover:shadow-glow hover:brightness-105',
+  secondary: 'bg-surface/60 text-ink border border-line hover:border-line-strong hover:bg-raised',
   danger: 'bg-danger text-on-danger hover:brightness-110',
 }
 
 const sizes: Record<Size, string> = {
   sm: 'h-8 px-3 text-caption',
   md: 'h-10 px-4 text-small',
+  lg: 'h-12 px-6 text-body',
 }
 
 function buttonClasses(variant: Variant = 'primary', size: Size = 'md', className?: string) {

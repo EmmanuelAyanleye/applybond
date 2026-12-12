@@ -11,6 +11,7 @@ type Props = {
 // Uses the native dialog element, which handles focus trapping and Escape for us.
 export function Modal({ open, onClose, title, children, footer }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
+  const pressedBackdrop = useRef(false)
   const titleId = useId()
 
   useEffect(() => {
@@ -24,14 +25,17 @@ export function Modal({ open, onClose, title, children, footer }: Props) {
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onCancel={(e) => {
-        e.preventDefault()
-        onClose()
+      onClose={() => {
+        if (open) onClose()
+      }}
+      onMouseDown={(e) => {
+        pressedBackdrop.current = e.target === ref.current
       }}
       onClick={(e) => {
-        if (e.target === ref.current) onClose()
+        if (pressedBackdrop.current && e.target === ref.current) ref.current?.close()
+        pressedBackdrop.current = false
       }}
-      className="m-auto w-[min(480px,calc(100vw-32px))] rounded-lg border border-line bg-surface p-0 text-ink backdrop:bg-black/50"
+      className="m-auto w-[min(480px,calc(100vw-32px))] rounded-lg border border-line bg-raised p-0 text-ink backdrop:bg-black/70 backdrop:backdrop-blur-sm"
     >
       <div className="flex flex-col gap-4 p-6">
         <h2 id={titleId} className="font-display text-h3 font-medium">

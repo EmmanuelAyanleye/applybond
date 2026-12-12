@@ -1,76 +1,53 @@
-/* Mirrors the variables in the ApplyBond Figma file. Change both together. */
+/* Mirrors the Dark mode variables in the ApplyBond Figma file. Change both together. */
 :root {
-  --bond-50: #eef8f5;
   --bond-100: #d3efe7;
-  --bond-200: #a8decf;
-  --bond-300: #73c7b1;
-  --bond-400: #3faa90;
-  --bond-500: #1a9076;
   --bond-600: #0e7c66;
-  --bond-700: #0b6352;
-  --bond-800: #0a4e42;
   --bond-900: #083b33;
-  --amber-100: #fdf1d6;
+  --mint-300: #7ff7cf;
+  --mint-400: #3df2b6;
+  --mint-500: #17d99a;
+  --cyan-300: #8fe6f7;
+  --cyan-400: #5bd7f0;
+  --cyan-900: #082f38;
   --amber-500: #e9a23b;
-  --amber-700: #8a560b;
-  --red-100: #fbe3e1;
-  --red-500: #d64541;
+  --amber-900: #2e2208;
+  --red-300: #f28b85;
   --red-700: #9b2c2a;
+  --red-900: #3b1513;
   --ink-0: #ffffff;
   --ink-50: #f7f8f8;
-  --ink-100: #eef0f0;
-  --ink-200: #dde1e1;
-  --ink-300: #c2c8c8;
   --ink-400: #96a0a0;
-  --ink-500: #6b7676;
-  --ink-600: #4d5757;
-  --ink-700: #353d3d;
-  --ink-800: #1f2626;
-  --ink-900: #111717;
+  --night-950: #070b0a;
+  --night-900: #0c1312;
+  --night-850: #111a18;
+  --night-800: #18231f;
+  --night-700: #23302c;
+  --night-600: #33443f;
 
-  --color-bg-canvas: var(--ink-50);
-  --color-bg-surface: var(--ink-0);
-  --color-bg-brand: var(--bond-600);
-  --color-bg-brand-subtle: var(--bond-50);
+  --color-bg-canvas: var(--night-950);
+  --color-bg-surface: var(--night-900);
+  --color-bg-raised: var(--night-850);
+  --color-bg-brand: var(--mint-400);
+  --color-bg-brand-subtle: var(--bond-900);
+  --color-bg-chain-subtle: var(--cyan-900);
   --color-bg-danger: var(--red-700);
-  --color-text-primary: var(--ink-900);
-  --color-text-secondary: var(--ink-600);
-  --color-text-on-brand: var(--ink-0);
+  --color-text-primary: var(--ink-50);
+  --color-text-secondary: var(--ink-400);
+  --color-text-on-brand: var(--night-950);
   --color-text-on-danger: var(--ink-0);
-  --color-text-brand: var(--bond-700);
-  --color-border-default: var(--ink-200);
-  --color-border-brand: var(--bond-600);
-  --color-status-held-bg: var(--amber-100);
-  --color-status-held-text: var(--amber-700);
-  --color-status-refunded-bg: var(--bond-100);
-  --color-status-refunded-text: var(--bond-700);
-  --color-status-spam-bg: var(--red-100);
-  --color-status-spam-text: var(--red-700);
+  --color-text-brand: var(--mint-300);
+  --color-text-chain: var(--cyan-400);
+  --color-border-default: var(--night-700);
+  --color-border-strong: var(--night-600);
+  --color-border-brand: var(--mint-400);
+  --color-border-chain: var(--cyan-400);
+  --color-status-held-bg: var(--amber-900);
+  --color-status-held-text: var(--amber-500);
+  --color-status-refunded-bg: var(--bond-900);
+  --color-status-refunded-text: var(--mint-300);
+  --color-status-spam-bg: var(--red-900);
+  --color-status-spam-text: var(--red-300);
+  --color-grid: var(--night-800);
 
-  color-scheme: light;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-bg-canvas: var(--ink-900);
-    --color-bg-surface: var(--ink-800);
-    --color-bg-brand: var(--bond-400);
-    --color-bg-brand-subtle: var(--bond-900);
-    --color-bg-danger: var(--red-700);
-    --color-text-primary: var(--ink-50);
-    --color-text-secondary: var(--ink-300);
-    --color-text-on-brand: var(--ink-900);
-    --color-text-on-danger: var(--ink-0);
-    --color-text-brand: var(--bond-300);
-    --color-border-default: var(--ink-700);
-    --color-border-brand: var(--bond-400);
-    --color-status-held-bg: var(--amber-700);
-    --color-status-held-text: var(--amber-100);
-    --color-status-refunded-bg: var(--bond-800);
-    --color-status-refunded-text: var(--bond-100);
-    --color-status-spam-bg: var(--red-700);
-    --color-status-spam-text: var(--red-100);
-
-    color-scheme: dark;
-  }
+  color-scheme: dark;
 }

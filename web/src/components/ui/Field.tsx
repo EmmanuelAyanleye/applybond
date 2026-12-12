@@ -2,7 +2,7 @@ import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttribu
 import { cn } from '../../lib/cn'
 
 const control =
-  'w-full rounded-md border bg-surface px-3 text-body text-ink placeholder:text-muted/70 transition ' +
+  'w-full rounded-md border bg-surface/80 px-3 text-body text-ink placeholder:text-muted/70 transition ' +
   'focus:border-line-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:opacity-60'
 
 type FieldShellProps = {
@@ -82,7 +82,7 @@ export function Textarea({ label, hint, error, className, id, required, rows = 4
 
 type Option = { value: string; label: string }
 
-export function Select({ label, hint, error, className, id, required, options, ...rest }: Common & SelectHTMLAttributes<HTMLSelectElement> & { options: Option[] }) {
+export function Select({ label, hint, error, className, id, required, options, placeholder, ...rest }: Common & SelectHTMLAttributes<HTMLSelectElement> & { options: Option[]; placeholder?: string }) {
   const autoId = useId()
   const fieldId = id ?? autoId
   return (
@@ -95,6 +95,11 @@ export function Select({ label, hint, error, className, id, required, options, .
         className={cn(control, 'h-11', error ? 'border-spam-ink' : 'border-line', className)}
         {...rest}
       >
+        {placeholder && (
+          <option value="" disabled>
+            {placeholder}
+          </option>
+        )}
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
