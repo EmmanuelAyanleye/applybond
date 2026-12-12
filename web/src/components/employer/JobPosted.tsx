@@ -17,7 +17,7 @@ export function JobPosted({ job, onPostAnother }: { job: Job; onPostAnother: () 
   ]
 
   return (
-    <section aria-labelledby="posted-heading" className="grid gap-10 lg:grid-cols-[1fr_400px] lg:items-start">
+    <section aria-labelledby="posted-heading" className="grid grid-cols-1 gap-10 wrap-anywhere lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
       <div className="flex flex-col gap-8">
         <div className="flex flex-col gap-5">
           <span className="relative flex size-16 items-center justify-center" aria-hidden="true">

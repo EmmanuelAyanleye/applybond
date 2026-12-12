@@ -21,9 +21,10 @@ const HOUR = 3_600_000
 const INVOICE_MS = 30 * 60_000
 
 type StoredEmployer = Employer & { passwordHash: string }
-type StoredApplication = Application & { trackingToken: string; ownerId: string }
+// The review window is copied at apply time, so the applicant gets the terms they saw.
+type StoredApplication = Application & { trackingToken: string; ownerId: string; reviewWindowHours?: number }
 // The logo is read from the owner each time, so changing it updates every job.
-type StoredJob = Omit<Job, 'logoUrl'> & { ownerId: string }
+type StoredJob = Omit<Job, 'logoUrl' | 'termsLocked'> & { ownerId: string }
 
 type Store = {
   employers: StoredEmployer[]
@@ -265,6 +266,12 @@ const MAX_LOGO_CHARS = 200_000
 const paidApplications = (jobId: string) =>
   db().applications.filter((a) => a.jobId === jobId && a.stake.state !== 'unpaid').length
 
+// Someone who opened an invoice is paying on the terms they saw, so an unexpired invoice locks them too.
+const openInvoices = (jobId: string) =>
+  db().applications.filter((a) => a.jobId === jobId && a.status === 'awaiting_stake' && Date.parse(a.createdAt) + INVOICE_MS > Date.now()).length
+
+const termsLocked = (jobId: string) => paidApplications(jobId) + openInvoices(jobId) > 0
+
 function publicJob(j: StoredJob): Job {
   const apps = db().applications.filter((a) => a.jobId === j.id && a.stake.state !== 'unpaid')
   const finished = apps.filter((a) => a.status !== 'held' && a.status !== 'withdrawn' && a.status !== 'closed')
@@ -274,6 +281,7 @@ function publicJob(j: StoredJob): Job {
     ...rest,
     logoUrl: db().employers.find((e) => e.id === j.ownerId)?.logoUrl ?? null,
     applications: apps.length,
+    termsLocked: termsLocked(j.id),
     responseRate: finished.length ? answered.length / finished.length : null,
   }
 }
@@ -377,7 +385,7 @@ export const fakeControls = {
     const now = Date.now()
     a.status = 'held'
     a.stake.state = 'held'
-    a.reviewDeadline = iso(now + job.reviewWindowHours * HOUR)
+    a.reviewDeadline = iso(now + (a.reviewWindowHours ?? job.reviewWindowHours) * HOUR)
     a.updatedAt = iso(now)
     save()
   },
@@ -551,8 +559,8 @@ export function createFakeApi(): ApiClient {
         input.stake.currency !== job.stake.currency ||
         input.reviewWindowHours !== job.reviewWindowHours ||
         input.contactRequired !== job.contactRequired
-      if (termsChanged && paidApplications(job.id) > 0) {
-        throw new ApiError('invalid_state', 'The stake, review window and contact details are locked once people have applied.', 409)
+      if (termsChanged && termsLocked(job.id)) {
+        throw new ApiError('invalid_state', 'The stake, review window and contact details are locked once people have applied or are paying.', 409)
       }
       Object.assign(job, {
         title: required(input.title, 'Title', 120),
@@ -579,6 +587,10 @@ export function createFakeApi(): ApiClient {
         if (a.jobId === jobId && a.status === 'held') {
           refund(a, 'closed')
           refunded++
+        } else if (a.jobId === jobId && a.status === 'awaiting_stake') {
+          // An open invoice is cancelled too, so a payment can't arrive for a closed job.
+          a.status = 'abandoned'
+          a.updatedAt = iso(Date.now())
         }
       }
       job.status = 'closed'
@@ -610,6 +622,7 @@ export function createFakeApi(): ApiClient {
         updatedAt: iso(now),
         trackingToken: randomHex(16),
         ownerId: job.ownerId,
+        reviewWindowHours: job.reviewWindowHours,
       }
       db().applications.push(a)
       save()

@@ -36,7 +36,7 @@ export function JobPage() {
       )}
 
       {job && !loading && (
-        <div className="grid gap-12 lg:grid-cols-[1fr_380px] lg:items-start">
+        <div className="grid grid-cols-1 gap-12 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
           <article className="flex flex-col gap-10">
             <header className="flex flex-col gap-4">
               <span className="flex items-center gap-3">

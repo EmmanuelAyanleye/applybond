@@ -23,17 +23,17 @@ type Props = {
   submitLabel: string
   onSubmit: (values: CreateJobInput) => Promise<void>
   onCancel: () => void
-  // Set once people have applied: they agreed to these terms, so they can't change.
-  lockedBy?: number
+  // Set once anyone has paid or is paying: they agreed to these terms, so they can't change.
+  lock?: { applied: number } | null
   logoUrl?: string | null
 }
 
 // The job form shared by posting and editing, with a live preview of the job card.
-export function JobForm({ initial, submitLabel, onSubmit, onCancel, lockedBy = 0, logoUrl = null }: Props) {
+export function JobForm({ initial, submitLabel, onSubmit, onCancel, lock = null, logoUrl = null }: Props) {
   const formRef = useRef<HTMLFormElement>(null)
   const [now] = useState(() => Date.now())
   const [values, setValues] = useState<CreateJobInput>(initial)
-  const locked = lockedBy > 0
+  const locked = lock !== null
   const [touched, setTouched] = useState<Partial<Record<keyof JobErrors, boolean>>>({})
   const [failure, setFailure] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -59,6 +59,7 @@ export function JobForm({ initial, submitLabel, onSubmit, onCancel, lockedBy = 0
     stake: { amount: errors.stake ? '0' : String(Number(values.stake.amount)), currency: 'CKB' },
     reviewWindowHours: values.reviewWindowHours,
     contactRequired: values.contactRequired,
+    termsLocked: false,
     status: 'open',
     responseRate: null,
     applications: 0,
@@ -92,7 +93,8 @@ export function JobForm({ initial, submitLabel, onSubmit, onCancel, lockedBy = 0
   }
 
   return (
-      <div className="grid gap-10 lg:grid-cols-[1fr_400px] lg:items-start">
+      <div className="grid grid-cols-1 gap-10 wrap-anywhere lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
+        {/* minmax(0, …) columns: long unbroken text wraps instead of widening the page. */}
         <form ref={formRef} onSubmit={submit} noValidate className="flex min-w-0 flex-col gap-10">
           <Group title="The role">
             <Input label="Job title" maxLength={JOB_LIMITS.title} required placeholder="Junior frontend developer" {...text('title')} />
@@ -155,8 +157,12 @@ export function JobForm({ initial, submitLabel, onSubmit, onCancel, lockedBy = 0
                   <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" strokeWidth="1.5" />
                 </svg>
                 <span>
-                  Locked. {lockedBy} {lockedBy === 1 ? 'person has' : 'people have'} applied on these terms, so the stake,
-                  review window and contact details stay as they are. To change them, close this job and post a new one.
+                  Locked.{' '}
+                  {lock.applied > 0
+                    ? `${lock.applied} ${lock.applied === 1 ? 'person has' : 'people have'} applied on these terms`
+                    : 'Someone is paying to apply on these terms right now'}
+                  , so the stake, review window and contact details stay as they are. To change them, close this job and post a
+                  new one.
                 </span>
               </p>
             )}
@@ -230,7 +236,7 @@ export function JobForm({ initial, submitLabel, onSubmit, onCancel, lockedBy = 0
           </div>
         </form>
 
-        <aside aria-label="Preview" className="flex flex-col gap-3 lg:sticky lg:top-24">
+        <aside aria-label="Preview" className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-24">
           <span className="mono-label text-chain">Live preview · how it looks on the job board</span>
           <JobCard job={preview} now={now} preview />
         </aside>
