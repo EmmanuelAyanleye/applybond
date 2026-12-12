@@ -16,6 +16,8 @@ There are two kinds of caller, and only one of them has an account.
 
 Every request that isn't a GET carries `X-CSRF-Token`. The client gets one from `GET /auth/csrf` → `{ "csrfToken": "…" }` and reuses it. If the server answers `403` with code `csrf_invalid`, the client fetches a fresh token and retries once.
 
+The token also sits in an httpOnly, SameSite=Strict cookie (double submit): another site can make the browser send the cookie but can't read it to fill the header. The server replaces it at log-in and log-out, which is when the client's one retry kicks in.
+
 ## Errors
 
 Every error has the same body:
@@ -52,12 +54,17 @@ A wrong tracking token answers `404`, the same as a missing application, so nobo
 | Method and path | Body | Returns |
 | --- | --- | --- |
 | `GET /auth/csrf` | | `{ csrfToken }` |
-| `POST /auth/signup` | `{ name, email, password, company }` | `{ employer }` and starts a session |
+| `POST /auth/signup` | `{ name, email, password, company }` | `201` `{ employer }` and starts a session |
 | `POST /auth/login` | `{ email, password }` | `{ employer }` and starts a session |
-| `POST /auth/logout` | | empty, ends the session |
-| `GET /auth/me` | | `{ employer }`, or `401` when signed out |
+| `POST /auth/logout` | | `204`, ends the session |
+| `GET /auth/me` | | `{ employer }`, or `{ employer: null }` when signed out |
 
-`employer` = `{ id, name, email, company }`. Emails are compared in lower case. Passwords are at least 10 characters.
+`employer` = `{ id, name, email, company }`. Emails are compared in lower case. Passwords are 10 to 200 characters.
+
+- `/auth/me` answers signed-out visitors with `{ employer: null }`, not an error: every page asks it on load. Routes that need a session answer `401`.
+- A wrong password and an unknown email give the same `401`, and take the same time.
+- Logging in ends any session the browser already had. Sessions last 7 days.
+- Failed log-ins are limited to 5 per email and 20 per IP, per 15 minutes, and sign-ups to 10 per IP per hour. Both answer `429 rate_limited`.
 
 ### Jobs
 
