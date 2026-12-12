@@ -8,7 +8,8 @@ import { ResponseRate } from './ResponseRate'
 // preview renders the card without a link, for the post-a-job form.
 export function JobCard({ job, now, preview }: { job: Job; now: number; preview?: boolean }) {
   return (
-    <article className="card-glow group relative flex flex-col gap-5 rounded-lg border border-line bg-raised/70 p-6 sm:p-7">
+    // wrap-anywhere: a pasted link or other unbroken text wraps instead of widening the page.
+    <article className="card-glow group relative flex min-w-0 flex-col gap-5 rounded-lg border border-line bg-raised/70 p-6 wrap-anywhere sm:p-7">
       <div className="flex items-center justify-between gap-4">
         <CompanyLogo name={job.company} src={job.logoUrl} />
         <span className="mono-label shrink-0 rounded-full border border-line-brand/40 bg-brand-subtle px-2.5 py-1 text-brand-ink">

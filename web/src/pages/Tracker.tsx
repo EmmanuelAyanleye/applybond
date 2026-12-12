@@ -27,6 +27,10 @@ const headlines: Record<ApplicationStatus, { title: string; body: string }> = {
   abandoned: { title: 'Stake never paid', body: "The invoice expired before it was paid. Nothing was taken from your wallet." },
 }
 
+// A status this version doesn't know (a newer server) gets a neutral line instead of a crash.
+const headline = (status: ApplicationStatus) =>
+  headlines[status] ?? { title: 'Application updated', body: 'Its status changed. Refresh this page to see the latest.' }
+
 const stakeState = (a: Application): StakeState =>
   a.stake.state === 'held' ? 'held' : a.stake.state === 'settled' ? 'spam' : a.stake.state === 'refunded' ? 'refunded' : 'pending'
 
@@ -96,8 +100,8 @@ function TrackerView({ applicationId, token }: { applicationId: string; token: s
               <StakeStatus state={stakeState(app)} />
               <span className="mono-label text-muted">Application {app.id}</span>
             </div>
-            <h1 className="font-display text-h1 font-bold sm:text-section">{headlines[app.status].title}</h1>
-            <p className="max-w-2xl text-lead text-muted">{headlines[app.status].body}</p>
+            <h1 className="font-display text-h1 font-bold sm:text-section">{headline(app.status).title}</h1>
+            <p className="max-w-2xl text-lead text-muted">{headline(app.status).body}</p>
             <p className="text-small text-muted">
               For{' '}
               <Link to={`/jobs/${encodeURIComponent(app.jobId)}`} className="text-ink underline-offset-4 hover:underline">
@@ -183,7 +187,7 @@ function Timeline({ app }: { app: Application }) {
     { done: app.stake.state !== 'unpaid', title: 'Stake locked in a hold invoice', when: app.status === 'held' ? app.updatedAt : null, call: 'send_payment' },
     {
       done: finished,
-      title: finished ? headlines[app.status].title : 'Decision',
+      title: finished ? headline(app.status).title : 'Decision',
       when: finished ? app.updatedAt : app.reviewDeadline,
       call: app.status === 'spam' ? 'settle_invoice' : 'cancel_invoice',
       pending: !finished,

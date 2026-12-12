@@ -18,6 +18,7 @@ import type {
 
 const STORAGE_KEY = 'applybond-demo-v6'
 const HOUR = 3_600_000
+const INVOICE_MS = 30 * 60_000
 
 type StoredEmployer = Employer & { passwordHash: string }
 type StoredApplication = Application & { trackingToken: string; ownerId: string }
@@ -232,10 +233,14 @@ function save() {
 
 const wait = () => new Promise((r) => setTimeout(r, 250 + Math.random() * 350))
 
-// Plays the part of the real watcher that refunds holds nobody decided on in time.
+// Plays the part of the real watchers: unpaid invoices lapse, and holds nobody decided on in time are refunded.
 function tick() {
   const now = Date.now()
   for (const a of db().applications) {
+    if (a.status === 'awaiting_stake' && Date.parse(a.createdAt) + INVOICE_MS <= now) {
+      a.status = 'abandoned'
+      a.updatedAt = iso(now)
+    }
     if (a.status === 'held' && a.reviewDeadline && Date.parse(a.reviewDeadline) <= now) {
       a.status = 'expired'
       a.stake.state = 'refunded'
@@ -303,8 +308,9 @@ function requireFiber() {
   if (db().fiberDown) throw new ApiError('fiber_unavailable', 'The Fiber node is not responding.', 503)
 }
 
-function required(value: string | undefined, field: string, max = 200) {
-  const v = value?.trim() ?? ''
+function required(value: unknown, field: string, max = 200) {
+  // Anything that isn't text is refused like a missing field, never crashes.
+  const v = typeof value === 'string' ? value.trim() : ''
   if (!v) throw new ApiError('bad_request', `${field} is required.`, 400)
   if (v.length > max) throw new ApiError('bad_request', `${field} is too long.`, 400)
   return v
@@ -317,15 +323,16 @@ function webUrl(value: string) {
   } catch {
     // Fall through to the error below.
   }
-  throw new ApiError('bad_request', 'The CV link must be a web address starting with https://', 400)
+  throw new ApiError('bad_request', 'The CV link must be a web address starting with http:// or https://', 400)
 }
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
-const TELEGRAM = /^@?[A-Za-z0-9_]{5,32}$/
+// Telegram usernames: 5 to 32 characters, starting with a letter.
+const TELEGRAM = /^@?[A-Za-z][A-Za-z0-9_]{4,31}$/
 
 function contactDetails(input: ApplyInput, rule: ContactRule) {
-  const email = input.email?.trim() ?? ''
-  const telegram = input.telegram?.trim() ?? ''
+  const email = typeof input.email === 'string' ? input.email.trim() : ''
+  const telegram = typeof input.telegram === 'string' ? input.telegram.trim() : ''
   if (rule !== 'telegram' && !email) throw new ApiError('bad_request', 'This employer needs your email.', 400)
   if (rule !== 'email' && !telegram) throw new ApiError('bad_request', 'This employer needs your Telegram handle.', 400)
   if (email && (email.length > 120 || !EMAIL.test(email))) throw new ApiError('bad_request', 'That email address looks wrong.', 400)
@@ -333,11 +340,16 @@ function contactDetails(input: ApplyInput, rule: ContactRule) {
   return { email: email || null, telegram: telegram ? `@${telegram.replace(/^@/, '')}` : null }
 }
 
+// A plain decimal with at most 8 places (1 shannon): no exponents, hex or signs.
+const STAKE = /^\d{1,4}(\.\d{1,8})?$/
+
 function validateJob(input: CreateJobInput) {
-  const amount = Number(input.stake.amount)
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 1000) {
-    throw new ApiError('bad_request', 'Stake must be between 0 and 1,000.', 400)
+  const raw = input?.stake?.amount
+  const amount = Number(raw)
+  if (typeof raw !== 'string' || !STAKE.test(raw) || amount <= 0 || amount > 1000) {
+    throw new ApiError('bad_request', 'Stake must be a number above 0 and at most 1,000, with up to 8 decimal places.', 400)
   }
+  if (input.stake.currency !== 'CKB') throw new ApiError('bad_request', 'Stakes are in CKB for now.', 400)
   if (![24, 48, 72].includes(input.reviewWindowHours)) {
     throw new ApiError('bad_request', 'Review window must be 24, 48 or 72 hours.', 400)
   }
@@ -356,6 +368,7 @@ function refund(a: StoredApplication, status: ApplicationStatus) {
 export const fakeControls = {
   // Stands in for the applicant paying the hold invoice from a Fiber wallet.
   simulatePayment(applicationId: string) {
+    tick()
     const a = db().applications.find((x) => x.id === applicationId)
     if (!a || a.status !== 'awaiting_stake') return
     const job = db().jobs.find((j) => j.id === a.jobId)!
@@ -392,7 +405,7 @@ export function createFakeApi(): ApiClient {
       await wait()
       const email = required(input.email, 'Email').toLowerCase()
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ApiError('bad_request', 'Enter a valid email address.', 400)
-      if ((input.password ?? '').length < 10) throw new ApiError('bad_request', 'Use at least 10 characters for your password.', 400)
+      if (typeof input.password !== 'string' || input.password.length < 10) throw new ApiError('bad_request', 'Use at least 10 characters for your password.', 400)
       if (db().employers.some((e) => e.email === email)) {
         throw new ApiError('bad_request', 'An account with that email already exists.', 400)
       }
@@ -412,6 +425,9 @@ export function createFakeApi(): ApiClient {
 
     async login(input) {
       await wait()
+      if (typeof input?.email !== 'string' || typeof input.password !== 'string') {
+        throw new ApiError('unauthorized', 'Email or password is wrong.', 401)
+      }
       const email = input.email.trim().toLowerCase()
       const e = db().employers.find((x) => x.email === email)
       if (!e || e.passwordHash !== (await hashPassword(email, input.password))) {
@@ -448,7 +464,7 @@ export function createFakeApi(): ApiClient {
     async updateLogo(logo) {
       await wait()
       const me = currentEmployer()
-      if (logo !== null && (logo.length > MAX_LOGO_CHARS || !LOGO.test(logo))) {
+      if (logo !== null && (typeof logo !== 'string' || logo.length > MAX_LOGO_CHARS || !LOGO.test(logo))) {
         throw new ApiError('bad_request', 'Upload a PNG, JPEG or WebP image.', 400)
       }
       me.logoUrl = logo
@@ -459,10 +475,13 @@ export function createFakeApi(): ApiClient {
     async changePassword(input) {
       await wait()
       const me = currentEmployer()
-      if (me.passwordHash !== (await hashPassword(me.email, input.currentPassword ?? ''))) {
+      if (typeof input?.currentPassword !== 'string' || typeof input.newPassword !== 'string') {
+        throw new ApiError('bad_request', 'Enter your current and new password.', 400)
+      }
+      if (me.passwordHash !== (await hashPassword(me.email, input.currentPassword))) {
         throw new ApiError('bad_request', 'Your current password is wrong.', 400)
       }
-      if ((input.newPassword ?? '').length < 10) throw new ApiError('bad_request', 'Use at least 10 characters for your password.', 400)
+      if (input.newPassword.length < 10) throw new ApiError('bad_request', 'Use at least 10 characters for your password.', 400)
       if (input.newPassword === input.currentPassword) throw new ApiError('bad_request', 'Pick a password you are not using now.', 400)
       me.passwordHash = await hashPassword(me.email, input.newPassword)
       save()
@@ -594,7 +613,7 @@ export function createFakeApi(): ApiClient {
       save()
       return {
         application: publicApplication(a),
-        invoice: { invoice: `fibt1${randomHex(40)}`, paymentHash: a.stake.paymentHash, expiresAt: iso(now + 30 * 60_000) },
+        invoice: { invoice: `fibt1${randomHex(40)}`, paymentHash: a.stake.paymentHash, expiresAt: iso(now + INVOICE_MS) },
         trackingToken: a.trackingToken,
       }
     },
@@ -634,6 +653,8 @@ export function createFakeApi(): ApiClient {
       if (!a) throw new ApiError('not_found', 'We could not find that application.', 404)
       ownedJob(a.jobId)
       if (a.status !== 'held') throw new ApiError('invalid_state', 'This application already has a decision.', 409)
+      if (!['accept', 'reject', 'spam'].includes(decision)) throw new ApiError('bad_request', 'Decide with accept, reject or spam.', 400)
+      if (reason !== undefined && typeof reason !== 'string') throw new ApiError('bad_request', 'The note must be text.', 400)
       const now = Date.now()
       if (decision === 'spam') {
         a.status = 'spam'

@@ -18,9 +18,12 @@ type Props = {
 }
 
 const POLL_MS = 2_000
+const LATE_POLL_MS = 5_000
 
-// Written against the env value directly so real builds drop the demo backend entirely.
-const loadFake = import.meta.env.VITE_API_MODE === 'http' ? null : () => import('../../api/fake')
+// Written against the build settings directly (same rule as apiMode) so real builds drop the demo backend entirely.
+const demoBuild =
+  import.meta.env.VITE_API_MODE === 'fake' || (import.meta.env.DEV && import.meta.env.VITE_API_MODE !== 'http')
+const loadFake = demoBuild ? () => import('../../api/fake') : null
 
 // Shows the hold invoice to pay and watches for Fiber to report the stake as held.
 export function InvoicePanel({ invoice, applicationId, token, stake, onHeld, onRestart }: Props) {
@@ -28,7 +31,8 @@ export function InvoicePanel({ invoice, applicationId, token, stake, onHeld, onR
   const [abandoned, setAbandoned] = useState(false)
   const [paying, setPaying] = useState(false)
   const now = useNow(1_000)
-  const expired = Date.parse(invoice.expiresAt) <= now
+  // The device clock can be wrong, so this only changes the wording. Only the server can say the invoice went unpaid.
+  const pastDeadline = Date.parse(invoice.expiresAt) <= now
 
   useEffect(() => {
     let active = true
@@ -41,7 +45,7 @@ export function InvoicePanel({ invoice, applicationId, token, stake, onHeld, onR
   }, [invoice.invoice])
 
   useEffect(() => {
-    if (expired || abandoned) return
+    if (abandoned) return
     let active = true
     let timer: ReturnType<typeof setTimeout>
     const check = async () => {
@@ -56,14 +60,14 @@ export function InvoicePanel({ invoice, applicationId, token, stake, onHeld, onR
       } catch {
         // A failed check is retried on the next tick.
       }
-      if (active) timer = setTimeout(check, POLL_MS)
+      if (active) timer = setTimeout(check, Date.parse(invoice.expiresAt) <= Date.now() ? LATE_POLL_MS : POLL_MS)
     }
     timer = setTimeout(check, POLL_MS)
     return () => {
       active = false
       clearTimeout(timer)
     }
-  }, [applicationId, token, expired, abandoned, onHeld])
+  }, [applicationId, token, abandoned, onHeld, invoice.expiresAt])
 
   // Demo only: the fake backend is loaded on demand so it never ships in real builds.
   async function simulatePayment() {
@@ -84,7 +88,22 @@ export function InvoicePanel({ invoice, applicationId, token, stake, onHeld, onR
     }
   }
 
-  if (expired || abandoned) {
+  if (pastDeadline && !abandoned) {
+    return (
+      <div role="status" className="flex flex-col items-start gap-4 rounded-lg border border-line-chain/40 bg-chain-subtle/50 p-6">
+        <span className="mono-label flex items-center gap-2 text-chain">
+          <span className="size-2 animate-pulse rounded-full bg-chain" aria-hidden="true" />
+          Checking with the network
+        </span>
+        <p className="text-body text-ink">
+          This invoice's time is up on your device. Please don't pay it again. We're checking whether a payment reached
+          Fiber, and this page moves on by itself if it did.
+        </p>
+      </div>
+    )
+  }
+
+  if (abandoned) {
     return (
       <div role="alert" className="flex flex-col items-start gap-4 rounded-lg border border-held-ink/40 bg-held/40 p-6">
         <span className="mono-label text-held-ink">Invoice expired</span>

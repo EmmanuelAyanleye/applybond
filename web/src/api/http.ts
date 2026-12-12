@@ -94,7 +94,9 @@ async function request<T>(method: Method, path: string, options: Options = {}, r
     return request<T>(method, path, options, true)
   }
   // A wrong password at log in is not a lost session.
-  if (error.code === 'unauthorized' && path !== '/auth/login') window.dispatchEvent(new Event(SESSION_ENDED))
+  if (error.code === 'unauthorized' && path !== '/auth/login' && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(SESSION_ENDED))
+  }
   throw error
 }
 
