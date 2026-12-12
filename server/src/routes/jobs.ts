@@ -119,8 +119,10 @@ export function jobRoutes({ db, config, fiber }: Deps) {
         const still = db.prepare("SELECT 1 FROM applications WHERE id = ? AND status = 'awaiting_stake'").get(app.id)
         if (!still) return
         // Cancelling hands back a stake that was paid in the meantime, so it's recorded as refunded, not abandoned.
-        const paid = (await fiber.invoiceStatus(app.payment_hash)) === 'received'
-        await fiber.cancelInvoice(app.payment_hash)
+        const status = await fiber.invoiceStatus(app.payment_hash)
+        const paid = status === 'received'
+        // An expired or already cancelled invoice can't be paid any more, and Fiber may refuse to cancel it again.
+        if (status === 'open' || paid) await fiber.cancelInvoice(app.payment_hash)
         db.prepare(
           paid
             ? "UPDATE applications SET status = 'closed', stake_state = 'refunded', updated_at = ? WHERE id = ? AND status = 'awaiting_stake'"
