@@ -14,7 +14,8 @@ export type Deps = { config: Config; db: Db; fiber: FiberClient }
 
 // Larger bodies are refused before they're read. A route that needs more (the logo upload) is mounted
 // above this parser with its own, so this one never sees it.
-export const BODY_LIMIT = '16kb'
+// Room for the longest text field (a 5,000-character description) even in emoji, which JSON can send as 12 bytes each.
+export const BODY_LIMIT = '64kb'
 
 export function createApp(deps: Deps) {
   const app = express()

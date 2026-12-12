@@ -152,6 +152,34 @@ describe('log in and out', () => {
     expect((await client(limited.base).post('/api/auth/login', { email: other.email, password: other.password })).status).toBe(200)
     await limited.close()
   })
+
+  it("can't be used to lock someone else out of their account", async () => {
+    const proxied = await startServer({ TRUST_PROXY: '1' })
+    const from = (ip: string) => ({ 'X-Forwarded-For': ip })
+    const who = { ...fresh(), email: 'victim@example.com' }
+    await client(proxied.base).post('/api/auth/signup', who)
+    const attacker = client(proxied.base)
+    for (let i = 0; i < 6; i++) await attacker.post('/api/auth/login', { email: who.email, password: `guess-${i}-wrong` }, from('203.0.113.9'))
+    expect((await attacker.post('/api/auth/login', { email: who.email, password: who.password }, from('203.0.113.9'))).status).toBe(429)
+    expect((await client(proxied.base).post('/api/auth/login', { email: who.email, password: who.password }, from('198.51.100.7'))).status).toBe(200)
+    await proxied.close()
+  })
+
+  it('refuses emails that could hide extra headers or look like someone else', async () => {
+    for (const email of ['a%0Abcc%3Aevil@x.co', 'a@b..co', '.a@b.co', 'a@-b.co', 'a@b.c', 'a@b.co\u200B', 'ada@example.com?subject=x']) {
+      expect((await errorOf(await client(s.base).post('/api/auth/signup', { ...fresh(), email }))).message).toBe('Enter a valid email address.')
+    }
+    for (const email of [`o'brien${++n}@example.com`, `ada+jobs${++n}@mail.example.co.uk`, `ivan${++n}@xn--80ak6aa92e.xn--p1ai`]) {
+      expect((await client(s.base).post('/api/auth/signup', { ...fresh(), email })).status).toBe(201)
+    }
+  })
+
+  it('treats a cookie it never wrote as no cookie, instead of crashing', async () => {
+    expect((await fetch(`${s.base}/api/auth/me`, { headers: { Cookie: 'ab_session=%E0%A4' } })).status).toBe(401)
+    const csrf = await fetch(`${s.base}/api/auth/csrf`, { headers: { Cookie: 'ab_csrf=%E0' } })
+    expect(csrf.status).toBe(200)
+    expect(csrf.headers.getSetCookie().join(';')).toMatch(/ab_csrf=/)
+  })
 })
 
 describe('password change', () => {
