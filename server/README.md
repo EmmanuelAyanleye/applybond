@@ -60,7 +60,7 @@ Every request to `/api` passes through, in order:
 4. a JSON-only check on writes
 5. the CSRF check on writes
 6. the logo upload, which has its own 220 kB body limit
-7. a 16 kB body limit for everything else
+7. a 64 kB body limit for everything else
 8. the route
 9. the error handler
 
