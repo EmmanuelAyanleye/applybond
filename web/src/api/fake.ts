@@ -10,6 +10,7 @@ import type {
   CreateJobInput,
   Employer,
   Job,
+  NotificationFeed,
   SpamLogEntry,
   Stats,
 } from './types'
@@ -20,11 +21,11 @@ const STORAGE_KEY = 'applybond-demo-v6'
 const HOUR = 3_600_000
 const INVOICE_MS = 30 * 60_000
 
-type StoredEmployer = Employer & { passwordHash: string }
+type StoredEmployer = Employer & { passwordHash: string; notificationsSeenAt?: string }
 // The review window is copied at apply time, so the applicant gets the terms they saw.
-type StoredApplication = Application & { trackingToken: string; ownerId: string; reviewWindowHours?: number }
+type StoredApplication = Application & { trackingToken: string; ownerId: string; reviewWindowHours?: number; paidAt?: string }
 // The logo is read from the owner each time, so changing it updates every job.
-type StoredJob = Omit<Job, 'logoUrl' | 'termsLocked'> & { ownerId: string }
+type StoredJob = Omit<Job, 'logoUrl' | 'termsLocked'> & { ownerId: string; reviewedAt?: string }
 
 type Store = {
   employers: StoredEmployer[]
@@ -255,7 +256,7 @@ function tick() {
 
 // Older demo data has no logo field, so it reads as no logo.
 function publicEmployer(e: StoredEmployer): Employer {
-  const { passwordHash: _h, ...rest } = e
+  const { passwordHash: _h, notificationsSeenAt: _n, ...rest } = e
   return { ...rest, logoUrl: rest.logoUrl ?? null }
 }
 
@@ -276,7 +277,7 @@ function publicJob(j: StoredJob): Job {
   const apps = db().applications.filter((a) => a.jobId === j.id && a.stake.state !== 'unpaid')
   const finished = apps.filter((a) => a.status !== 'held' && a.status !== 'withdrawn' && a.status !== 'closed')
   const answered = finished.filter((a) => a.status !== 'expired')
-  const { ownerId: _owner, ...rest } = j
+  const { ownerId: _owner, reviewedAt: _r, ...rest } = j
   return {
     ...rest,
     logoUrl: db().employers.find((e) => e.id === j.ownerId)?.logoUrl ?? null,
@@ -287,7 +288,7 @@ function publicJob(j: StoredJob): Job {
 }
 
 function publicApplication(a: StoredApplication): Application {
-  const { trackingToken: _t, ownerId: _o, ...rest } = a
+  const { trackingToken: _t, ownerId: _o, paidAt: _p, ...rest } = a
   return structuredClone(rest)
 }
 
@@ -299,6 +300,23 @@ function currentEmployer(): StoredEmployer {
     throw new ApiError('unauthorized', 'Log in to continue.', 401)
   }
   return e
+}
+
+// When the stake was paid. The seeded demo data predates the field, so it's worked out from the deadline.
+function paidAt(a: StoredApplication): number | null {
+  if (a.stake.state === 'unpaid') return null
+  if (a.paidAt) return Date.parse(a.paidAt)
+  const job = db().jobs.find((j) => j.id === a.jobId)
+  const hours = a.reviewWindowHours ?? job?.reviewWindowHours ?? 72
+  return a.reviewDeadline ? Date.parse(a.reviewDeadline) - hours * HOUR : Date.parse(a.createdAt)
+}
+
+// New means paid after the employer last opened the notifications or this job's review page.
+function isNew(a: StoredApplication, me: StoredEmployer) {
+  const paid = paidAt(a)
+  const job = db().jobs.find((j) => j.id === a.jobId)
+  const seen = Math.max(me.notificationsSeenAt ? Date.parse(me.notificationsSeenAt) : 0, job?.reviewedAt ? Date.parse(job.reviewedAt) : 0)
+  return paid !== null && paid > seen
 }
 
 function ownedJob(jobId: string): StoredJob {
@@ -387,6 +405,7 @@ export const fakeControls = {
     a.status = 'held'
     a.stake.state = 'held'
     a.reviewDeadline = iso(now + (a.reviewWindowHours ?? job.reviewWindowHours) * HOUR)
+    a.paidAt = iso(now)
     a.updatedAt = iso(now)
     save()
   },
@@ -519,7 +538,12 @@ export function createFakeApi(): ApiClient {
       await wait()
       tick()
       const me = currentEmployer()
-      return db().jobs.filter((j) => j.ownerId === me.id).map(publicJob)
+      return db()
+        .jobs.filter((j) => j.ownerId === me.id)
+        .map((j) => ({
+          ...publicJob(j),
+          newApplications: db().applications.filter((a) => a.jobId === j.id && isNew(a, me)).length,
+        }))
     },
 
     async createJob(input) {
@@ -693,6 +717,41 @@ export function createFakeApi(): ApiClient {
       }
       save()
       return publicApplication(a)
+    },
+
+    async notifications(): Promise<NotificationFeed> {
+      await wait()
+      tick()
+      const me = currentEmployer()
+      const mine = db()
+        .applications.filter((a) => a.ownerId === me.id && paidAt(a) !== null)
+        .sort((x, y) => paidAt(y)! - paidAt(x)!)
+      const title = (jobId: string) => db().jobs.find((j) => j.id === jobId)?.title ?? ''
+      return {
+        unread: mine.filter((a) => isNew(a, me)).length,
+        notifications: mine.slice(0, 20).map((a) => ({
+          applicationId: a.id,
+          jobId: a.jobId,
+          jobTitle: title(a.jobId),
+          name: a.name,
+          status: a.status,
+          stake: { amount: a.stake.amount, currency: a.stake.currency },
+          paidAt: iso(paidAt(a)!),
+          unread: isNew(a, me),
+        })),
+      }
+    },
+
+    async markNotificationsRead() {
+      await wait()
+      currentEmployer().notificationsSeenAt = iso(Date.now())
+      save()
+    },
+
+    async markJobReviewed(jobId) {
+      await wait()
+      ownedJob(jobId).reviewedAt = iso(Date.now())
+      save()
     },
 
     async stats(): Promise<Stats> {

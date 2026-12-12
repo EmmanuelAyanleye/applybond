@@ -158,6 +158,9 @@ export function createHttpApi(): ApiClient {
         })
       ).application,
 
+    notifications: () => request('GET', '/employer/notifications'),
+    markNotificationsRead: () => request('POST', '/employer/notifications/read'),
+    markJobReviewed: (jobId) => request('POST', `/jobs/${enc(jobId)}/reviewed`),
     stats: () => request('GET', '/stats'),
     spamLog: (query = {}) => {
       const params = new URLSearchParams()

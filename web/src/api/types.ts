@@ -36,6 +36,8 @@ export type Job = {
   applications: number
   // True once anyone has paid to apply, or is paying right now: the stake, window and contact rule can't change.
   termsLocked: boolean
+  // Only in the employer's own list: paid applications since they last opened notifications or this job's review page.
+  newApplications?: number
   createdAt: string
   // The posting employer's logo, or null to show their initials. The real API returns a cacheable URL, not inline data.
   logoUrl: string | null
@@ -155,6 +157,20 @@ export type ApplyInput = { name: string; email: string; telegram: string; cvUrl:
 
 export type Decision = 'accept' | 'reject' | 'spam'
 
+// Someone applied and their stake is held. Links to the job's review page.
+export type AppNotification = {
+  applicationId: string
+  jobId: string
+  jobTitle: string
+  name: string
+  status: ApplicationStatus
+  stake: Money
+  paidAt: string
+  unread: boolean
+}
+
+export type NotificationFeed = { unread: number; notifications: AppNotification[] }
+
 export type ApiClient = {
   health(): Promise<Health>
 
@@ -184,4 +200,10 @@ export type ApiClient = {
 
   stats(): Promise<Stats>
   spamLog(query?: SpamLogQuery): Promise<SpamLogPage>
+
+  notifications(): Promise<NotificationFeed>
+  // Opening the list marks everything in it as seen.
+  markNotificationsRead(): Promise<void>
+  // Opening a job's review page counts as seeing its new applications.
+  markJobReviewed(jobId: string): Promise<void>
 }

@@ -129,6 +129,20 @@ Applying creates the application as `awaiting_stake` and a Fiber hold invoice fo
 
 `decision` is `accept`, `reject` or `spam`. Anything else is `400`. `reason` is optional, up to 500 characters, and shown to the applicant. Deciding is allowed only while the stake is `held`.
 
+### Notifications
+
+| Method and path | Who | Body | Answer |
+| --- | --- | --- | --- |
+| `GET /employer/notifications` | employer | | `{ unread, notifications }`, the 20 newest first |
+| `POST /employer/notifications/read` | employer | | `204`; everything so far counts as seen |
+| `POST /jobs/:jobId/reviewed` | owner | | `204`; opening a job's review page counts as seeing its applications |
+
+A notification = `{ applicationId, jobId, jobTitle, name, status, stake, paidAt, unread }`.
+- There's one for each application whose stake is held: someone applied and paid. An unpaid invoice never notifies anyone.
+- `status` is the application's current status, so the list can say what became of it.
+- It's `unread` if it was paid after the employer last opened the list or that job's review page, whichever was later.
+- `GET /employer/jobs` gives each job `newApplications`, counted by the same rule. The public job list doesn't have it.
+
 ### Transparency
 
 Public, no login. Nothing here identifies an applicant.
