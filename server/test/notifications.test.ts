@@ -121,3 +121,73 @@ describe('application notifications', () => {
     expect(jobs.every((x) => !('newApplications' in x))).toBe(true)
   })
 })
+
+describe('nothing slips past the bell', () => {
+  it('only marks as seen what the list showed', async () => {
+    const c = await employer()
+    const j = await job(c)
+    await apply(j, 'Shown')
+    const shown = await feed(c)
+    await tick()
+    await apply(j, 'Arrived while open')
+    expect((await c.post('/api/employer/notifications/read', { upTo: shown.notifications[0]!.paidAt })).status).toBe(204)
+    const f = await feed(c)
+    expect(f.unread).toBe(1)
+    expect(f.notifications.map((x) => [x.name, x.unread])).toEqual([
+      ['Arrived while open', true],
+      ['Shown', false],
+    ])
+    expect((await errorOf(await c.post('/api/employer/notifications/read', { upTo: 'yesterday' }))).status).toBe(400)
+  })
+
+  it('times a payment after Fiber answers, so a read during the call cannot hide it', async () => {
+    const slow = fakeFiber()
+    const status = slow.invoiceStatus
+    let delay = 0
+    slow.invoiceStatus = async (hash) => {
+      await new Promise((r) => setTimeout(r, delay))
+      return status(hash)
+    }
+    const srv = await startServer({}, slow)
+    const c = client(srv.base)
+    await c.post('/api/auth/signup', { name: 'Ada', company: 'N', email: `slow${++n}@example.com`, password: 'correct horse battery' })
+    const j = ((await (await c.post('/api/jobs', { title: 'T', company: 'C', description: 'D', location: 'L', field: 'engineering', type: 'full_time', workplace: 'remote', stake: { amount: '5', currency: 'CKB' }, reviewWindowHours: 72, contactRequired: 'email' })).json()) as { job: { id: string } }).job.id
+    const a = (await (await client(srv.base).post(`/api/jobs/${j}/applications`, { name: 'Late', email: 'a@example.com', cvUrl: 'https://a.dev/cv', note: 'Hi' })).json()) as Applied
+    slow.pay(a.invoice.paymentHash)
+    delay = 150
+    const reading = fetch(`${srv.base}/api/applications/${a.application.id}`, { headers: { 'X-Tracking-Token': a.trackingToken } })
+    await new Promise((r) => setTimeout(r, 50))
+    await c.post('/api/employer/notifications/read')
+    await reading
+    expect(((await (await c.get('/api/employer/notifications')).json()) as Feed).unread).toBe(1)
+    await srv.close()
+  })
+})
+
+describe('upgrading a database that already has stakes', () => {
+  it('gives older paid applications a paid time, and starts every bell at zero', async () => {
+    const { migrate, openDb } = await import('../src/db/index.ts')
+    const { readdirSync } = await import('node:fs')
+    const db = openDb(':memory:')
+    const files = readdirSync(new URL('../src/db/migrations', import.meta.url)).sort()
+    // Run everything before 006, as an older server would have.
+    db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)`)
+    for (const f of files.filter((x) => x < '006')) {
+      db.exec((await import('node:fs')).readFileSync(new URL(`../src/db/migrations/${f}`, import.meta.url), 'utf8'))
+      db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, 0)').run(Number(f.slice(0, 3)), f)
+    }
+    db.exec(`INSERT INTO employers (id, name, email, company, password_hash, created_at, updated_at) VALUES ('e', 'A', 'a@b.co', 'C', 'x', 0, 0);
+      INSERT INTO jobs (id, owner_id, title, company, description, location, field, type, workplace, stake_shannons, stake_currency, review_window_hours, contact_required, status, created_at, updated_at)
+        VALUES ('j', 'e', 'T', 'C', 'D', 'L', 'engineering', 'full_time', 'remote', 500000000, 'CKB', 72, 'email', 'open', 0, 0);
+      INSERT INTO applications (id, job_id, name, email, cv_url, note, status, stake_shannons, stake_currency, stake_state, payment_hash, preimage_enc, invoice, invoice_expires_at, tracking_token_hash, review_deadline, created_at, updated_at)
+        VALUES ('held', 'j', 'H', 'a@b.co', 'https://x.co', 'n', 'held', 500000000, 'CKB', 'held', 'h1', 'e', 'i', 0, 't1', 1000000000000 + 72 * 3600000, 999, 0),
+               ('done', 'j', 'D', 'a@b.co', 'https://x.co', 'n', 'rejected', 500000000, 'CKB', 'refunded', 'h2', 'e', 'i', 0, 't2', NULL, 777, 0),
+               ('unpaid', 'j', 'U', 'a@b.co', 'https://x.co', 'n', 'awaiting_stake', 500000000, 'CKB', 'unpaid', 'h3', 'e', 'i', 0, 't3', NULL, 555, 0);`)
+    expect(migrate(db)).toEqual(['006_notifications.sql'])
+    const paid = Object.fromEntries((db.prepare('SELECT id, paid_at FROM applications').all() as { id: string; paid_at: number | null }[]).map((r) => [r.id, r.paid_at]))
+    expect(paid).toEqual({ held: 1000000000000, done: 777, unpaid: null })
+    const { notifications_seen_at } = db.prepare("SELECT notifications_seen_at FROM employers WHERE id = 'e'").get() as { notifications_seen_at: number }
+    expect(notifications_seen_at).toBeGreaterThan(Date.now() - 60_000)
+    db.close()
+  })
+})

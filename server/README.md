@@ -140,12 +140,12 @@ Every request to `/api` passes through, in order:
 | Endpoint | Who | What it does |
 | --- | --- | --- |
 | `GET /employer/notifications` | employer | `{ unread, notifications }`: the 20 newest paid applications on their jobs |
-| `POST /employer/notifications/read` | employer | Marks everything so far as seen (`204`) |
+| `POST /employer/notifications/read` | employer | `{ upTo? }`: marks as seen up to that `paidAt`, the newest the list showed, or everything so far (`204`) |
 | `POST /jobs/:jobId/reviewed` | owner | Opening a job's review page counts as seeing its applications (`204`) |
 
 - A notification is an application whose stake is held: someone applied and paid. Unpaid invoices never notify anyone. Each one carries the application id, job, applicant's name, current status, stake and `paidAt`.
 - It's new if it was paid after the employer last opened the list or that job's review page, whichever was later. `GET /employer/jobs` gives each job a `newApplications` count with the same rule, for the dashboard.
-- The time a stake was paid is recorded when the watcher sees it held (migration `006_notifications.sql`).
+- The time a stake was paid is recorded when the watcher sees it held, after Fiber answers, so a read during that call can't hide it (migration `006_notifications.sql`). The migration gives older paid applications a paid time and starts every employer's bell at zero.
 
 ## Transparency
 

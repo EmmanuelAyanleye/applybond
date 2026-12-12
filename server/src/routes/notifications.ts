@@ -1,8 +1,10 @@
 import { Router } from 'express'
+import { z } from 'zod'
 import type { Deps } from '../app.ts'
 import { requireEmployer } from '../auth/session.ts'
 import { ownedJob } from '../jobs.ts'
 import { fromShannons } from '../money.ts'
+import { parse } from '../validate.ts'
 
 const LIST = 20
 
@@ -51,9 +53,13 @@ export function notificationRoutes({ db, config }: Deps) {
     })
   })
 
-  // Opening the list marks everything in it as seen.
-  router.post('/employer/notifications/read', signedIn, (_req, res) => {
-    db.prepare('UPDATE employers SET notifications_seen_at = max(notifications_seen_at, ?) WHERE id = ?').run(Date.now(), res.locals.employer.id)
+  // Opening the list marks what it showed as seen: up to `upTo`, the newest paidAt on screen, so an application
+  // that arrives while the list is open stays new. Without it, everything so far counts as seen.
+  const readBody = z.object({ upTo: z.iso.datetime({ offset: true, error: 'Send upTo as a date and time.' }).optional() }).optional()
+  router.post('/employer/notifications/read', signedIn, (req, res) => {
+    const upTo = parse(readBody, req.body)?.upTo
+    const seen = Math.min(upTo ? Date.parse(upTo) : Date.now(), Date.now())
+    db.prepare('UPDATE employers SET notifications_seen_at = max(notifications_seen_at, ?) WHERE id = ?').run(seen, res.locals.employer.id)
     res.status(204).end()
   })
 
