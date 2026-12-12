@@ -34,6 +34,8 @@ export type Job = {
   status: JobStatus
   responseRate: number | null
   applications: number
+  // True once anyone has paid to apply, or is paying right now: the stake, window and contact rule can't change.
+  termsLocked: boolean
   createdAt: string
   // The posting employer's logo, or null to show their initials. The real API returns a cacheable URL, not inline data.
   logoUrl: string | null

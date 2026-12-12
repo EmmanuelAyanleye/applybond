@@ -59,7 +59,7 @@ A wrong tracking token answers `404`, the same as a missing application, so nobo
 | `POST /auth/logout` | | `204`, ends the session |
 | `GET /auth/me` | | `{ employer }`, or `{ employer: null }` when signed out |
 | `PATCH /employer/me` | `{ name, company }` | `{ employer }` |
-| `POST /auth/password` | `{ currentPassword, newPassword }` | `204`; this session stays signed in, every other one is ended |
+| `POST /auth/password` | `{ currentPassword, newPassword }` | `204`; this session stays signed in, every other one is ended. A wrong current password is `400 validation_failed`, never `401`, so the employer isn't signed out |
 | `POST /employer/logo` | `{ logo }`, a data URL or `null` to remove it | `{ employer }` |
 | `GET /employers/:id/logo` | | the image, public and cached for a year |
 
@@ -83,9 +83,9 @@ Any `401` other than a wrong password at log in means the session is gone, and t
 | `GET /employer/jobs` | employer | | `{ jobs }`, their own, open and closed |
 | `POST /jobs` | employer | `{ title, company, description, location, field, type, workplace, stake, reviewWindowHours, contactRequired }` | `{ job }` |
 | `PATCH /jobs/:jobId` | owner | the same body as `POST /jobs` | `{ job }` |
-| `POST /jobs/:jobId/close` | owner | | `{ job, refunded }`, where `refunded` = stakes returned |
+| `POST /jobs/:jobId/close` | owner | | `{ job, refunded }`, where `refunded` = held stakes returned. Open invoices are cancelled too |
 
-`job` = `{ id, title, company, description, location, field, type, workplace, stake, reviewWindowHours, contactRequired, status, responseRate, applications, createdAt, logoUrl }`, where `logoUrl` is the posting employer's logo or `null`.
+`job` = `{ id, title, company, description, location, field, type, workplace, stake, reviewWindowHours, contactRequired, status, responseRate, applications, termsLocked, createdAt, logoUrl }`, where `logoUrl` is the posting employer's logo or `null`.
 
 - `field` is one of `engineering`, `design`, `product`, `community`, `marketing`, `writing`, `operations`.
 - `type` is `full_time`, `part_time`, `contract` or `internship`. `workplace` is `remote`, `hybrid` or `onsite`.
@@ -93,9 +93,16 @@ Any `401` other than a wrong password at log in means the session is gone, and t
 - `stake` = `{ amount, currency }`.
 - `status` is `open` or `closed`.
 - `applications` counts only applications whose stake was paid.
+- `termsLocked` is `true` while the stake, review window and contact rule can't change (see below).
 - `responseRate` is the share of finished applications the employer answered before the window ran out, from 0 to 1, or `null` before any finished.
 
-Editing (`PATCH`) is for open jobs only. Once anyone has paid to apply, the stake, review window and contact rule are locked, because applicants agreed to them; changing them answers `409 invalid_state`. Text, field, type and workplace can always change.
+Editing (`PATCH`) is for open jobs only. Once anyone has paid to apply, or holds an unexpired invoice, the stake, review window and contact rule are locked, because applicants agreed to them; changing them answers `409 invalid_state`. Text, field, type and workplace can always change.
+
+Every applicant gets the terms they saw when they applied:
+
+- The application stores the job's stake and review window when it's created. When its payment lands, the deadline is that stored window from the moment of payment, whatever the job says by then.
+- Closing a job refunds held stakes and cancels open invoices, which become `abandoned`.
+- A payment that still lands for a closed job, or for an invoice already marked `abandoned`, is cancelled at once and the stake goes back. It never becomes `held`.
 
 Closing a job cancels every held stake on it, which refunds them, and stops new applications.
 

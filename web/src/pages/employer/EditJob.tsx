@@ -55,7 +55,7 @@ export function EditJob() {
               reviewWindowHours: job.reviewWindowHours,
               contactRequired: job.contactRequired,
             }}
-            lockedBy={job.applications}
+            lock={job.termsLocked ? { applied: job.applications } : null}
             logoUrl={job.logoUrl}
             submitLabel="Save changes"
             onSubmit={async (values) => {

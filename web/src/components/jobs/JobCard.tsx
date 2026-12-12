@@ -21,7 +21,7 @@ export function JobCard({ job, now, preview }: { job: Job; now: number; preview?
         <span className="truncate text-small font-medium text-muted">{job.company}</span>
         <h2 className="font-display text-h2 font-medium text-ink">
           {preview ? (
-            <span className="break-words">{job.title}</span>
+            <span>{job.title}</span>
           ) : (
             <Link
               to={`/jobs/${encodeURIComponent(job.id)}`}
