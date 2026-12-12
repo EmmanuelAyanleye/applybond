@@ -61,7 +61,7 @@ Every request to `/api` passes through, in order:
 4. a JSON-only check on writes
 5. the CSRF check on writes
 6. the logo upload, which has its own 220 kB body limit
-7. a 16 kB body limit for everything else
+7. a 64 kB body limit for everything else
 8. the route
 9. the error handler
 
@@ -96,12 +96,12 @@ Every request to `/api` passes through, in order:
 | `GET /employer/jobs` | employer | Their own jobs, open and closed |
 | `POST /jobs` | employer | Posts a job (201) |
 | `PATCH /jobs/:jobId` | owner | Edits an open job |
-| `POST /jobs/:jobId/close` | owner | Refunds every held stake and cancels open invoices, then closes |
+| `POST /jobs/:jobId/close` | owner | Closes, then refunds every held stake and cancels open invoices: `{ job, refunded, pending }` |
 
 - Another employer's job answers `403`, and an unknown one `404`.
 - Once anyone has paid to apply, or holds an unexpired invoice, the stake, review window and contact rule are locked (`409`). Text, field, type and workplace can always change. Each application also keeps the stake and window it was made under, so its deadline never follows a later edit.
 - `applications` counts paid applications only. `responseRate` is answered ÷ finished: finished means accepted, rejected, spam or timed out, and answered leaves out the timeouts.
-- Closing cancels each held stake's hold invoice through Fiber before closing the job. If the node fails part-way, the stakes already released are recorded, the job stays open with `503 fiber_unavailable`, and closing again finishes the rest. Open invoices are cancelled the same way. A job with nothing held and no open invoice closes without Fiber.
+- Closing marks the job closed first, so no new application or payment can land on it, then returns every held stake and cancels every open invoice through the same lock and rules as the watchers. If the node is down, the job still closes, `pending` counts the stakes not yet returned, and the watchers return them as soon as the node is back. A held stake on a closed job always goes back, however it got there.
 - Stakes are decimal strings in the API (`"0.00000001"`) and whole shannons in the database, converted without floating point (`src/money.ts`).
 
 ## Applications and stakes
@@ -121,11 +121,14 @@ Every request to `/api` passes through, in order:
   - a paid invoice becomes a held stake, and the review clock starts
   - an invoice that lapses unpaid becomes `abandoned`
   - a held stake past its deadline is refunded as `expired`
-  - a stake paid after its job closed is refunded straight away
-  - while Fiber is down they wait, then catch up
-- **Applying** is limited per IP per hour (`APPLY_LIMIT_PER_HOUR`), since an application is free until its stake is paid.
+  - a stake paid after its job closed, or still held on a closed job, is refunded straight away
+  - an invoice Fiber reports as settled is recorded as spam: only this server can settle, so it was a spam decision whose reply was lost
+  - while Fiber is down they wait, then catch up; a full sweep never overlaps the last one, and held stakes that must go back come first
+  - an unpaid invoice the node no longer knows is let go an hour after it lapsed
+- **Applying** is limited per IP per hour (`APPLY_LIMIT_PER_HOUR`), since an application is free until its stake is paid. The job is read again just before the application is saved: if it closed, or its stake, window or contact rule changed while the invoice was being made, the invoice is cancelled and the answer is `409 job_closed`.
+- **What applicants send** is cleaned like all text (see `src/validate.ts`). Emails follow one strict rule, and the CV link must be a public `http(s)` page with a real domain name: no IP address, `localhost`, one-word host or `user:password@`. It's stored the way browsers read it, so a look-alike Unicode domain shows as `xn--…`.
 - **Fiber** sits behind `src/fiber.ts`:
-  - `FIBER_MODE=fake` is an in-memory stand-in that keeps a real node's rules (a settled stake can't be cancelled, and settling needs the right secret). With it, and outside production only, `POST /dev/fiber/pay { applicationId }` plays the applicant paying.
+  - `FIBER_MODE=fake` is an in-memory stand-in that keeps a real node's rules (a settled stake can't be cancelled, and settling needs the right secret). With it, outside production, and only on a server listening on this machine alone (`HOST` 127.0.0.1, localhost or ::1), `POST /dev/fiber/pay { applicationId }` plays the applicant paying.
   - `rpc` (`src/fiberRpc.ts`) is the real client: JSON-RPC to an `fnn` node. Every invoice asks for SHA-256 and a minimum hold of the review window plus 8 hours (see `fiber/README.md` for why). Node errors are logged with the method name only, never the call's parameters, and users see a plain message. An unreachable node, or one silent for 10 seconds, is `503 fiber_unavailable`.
   - `off` refuses anything that moves a stake.
 
