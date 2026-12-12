@@ -45,6 +45,8 @@ Every setting is checked at start-up. Anything wrong stops the server with a lis
 | `src/db/` | Opening SQLite (Node's built-in driver), and migrations |
 | `src/auth/` | Password hashing, sessions, CSRF tokens, cookies |
 | `src/employers.ts` | What the API shows about an employer |
+| `src/jobs.ts` | Job rules, the public job shape, response rates |
+| `src/money.ts` | CKB ↔ shannons without floating point |
 | `src/fiber.ts` | What the API needs from a Fiber node; the real client comes with the integration work |
 | `src/routes/` | One file per area of the API |
 
@@ -80,6 +82,23 @@ Every request to `/api` passes through, in order:
   - failed log-ins: 5 per email and 20 per IP, per 15 minutes
   - new accounts: `SIGNUP_LIMIT_PER_HOUR` per IP
 - **Logos:** a PNG, JPEG or WebP data URL up to 150 kB. The bytes must really be that type, and SVG is refused. Each change bumps a version in the URL.
+
+## Jobs
+
+| Endpoint | Who | What it does |
+| --- | --- | --- |
+| `GET /jobs` | anyone | Open jobs, newest first (up to 500) |
+| `GET /jobs/:jobId` | anyone | One job, open or closed |
+| `GET /employer/jobs` | employer | Their own jobs, open and closed |
+| `POST /jobs` | employer | Posts a job (201) |
+| `PATCH /jobs/:jobId` | owner | Edits an open job |
+| `POST /jobs/:jobId/close` | owner | Refunds every held stake, then closes |
+
+- Another employer's job answers `403`, and an unknown one `404`.
+- Once anyone has paid to apply, the stake, review window and contact rule are locked (`409`). Text, field, type and workplace can always change.
+- `applications` counts paid applications only. `responseRate` is answered ÷ finished: finished means accepted, rejected, spam or timed out, and answered leaves out the timeouts.
+- Closing cancels each held stake's hold invoice through Fiber before closing the job. If the node fails part-way, the stakes already released are recorded, the job stays open with `503 fiber_unavailable`, and closing again finishes the rest. A job with nothing held closes without Fiber.
+- Stakes are decimal strings in the API (`"0.00000001"`) and whole shannons in the database, converted without floating point (`src/money.ts`).
 
 ## Database
 

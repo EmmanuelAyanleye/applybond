@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { noFiberNode } from '../src/fiber.ts'
 import { client, errorOf, SITE, startServer } from './helpers.ts'
 
 let s: Awaited<ReturnType<typeof startServer>>
@@ -22,14 +23,14 @@ describe('health', () => {
   })
 
   it('reports a Fiber node that is up', async () => {
-    const up = await startServer({}, { status: async () => ({ connected: true, nodeId: '02abc' }) })
+    const up = await startServer({}, { ...noFiberNode, status: async () => ({ connected: true, nodeId: '02abc' }) })
     const body = await (await fetch(`${up.base}/api/health`)).json()
     expect(body.fiber).toEqual({ connected: true, nodeId: '02abc', network: 'testnet' })
     await up.close()
   })
 
   it('stays up when the Fiber check itself fails', async () => {
-    const broken = await startServer({}, { status: async () => Promise.reject(new Error('rpc down')) })
+    const broken = await startServer({}, { ...noFiberNode, status: async () => Promise.reject(new Error('rpc down')) })
     const res = await fetch(`${broken.base}/api/health`)
     expect(res.status).toBe(200)
     expect((await res.json()).fiber.connected).toBe(false)
