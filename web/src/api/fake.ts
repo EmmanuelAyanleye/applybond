@@ -266,14 +266,12 @@ function publicEmployer(e: StoredEmployer): Employer {
 const LOGO = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/
 const MAX_LOGO_CHARS = 200_000
 
-const paidApplications = (jobId: string) =>
-  db().applications.filter((a) => a.jobId === jobId && a.stake.state !== 'unpaid').length
-
 // Someone who opened an invoice is paying on the terms they saw, so an unexpired invoice locks them too.
 const openInvoices = (jobId: string) =>
   db().applications.filter((a) => a.jobId === jobId && a.status === 'awaiting_stake' && Date.parse(a.createdAt) + INVOICE_MS > Date.now()).length
 
-const termsLocked = (jobId: string) => paidApplications(jobId) + openInvoices(jobId) > 0
+const heldStakes = (jobId: string) => db().applications.filter((a) => a.jobId === jobId && a.stake.state === 'held').length
+const termsLocked = (jobId: string) => heldStakes(jobId) + openInvoices(jobId) > 0
 
 function publicJob(j: StoredJob): Job {
   const apps = db().applications.filter((a) => a.jobId === j.id && a.stake.state !== 'unpaid')
@@ -588,7 +586,7 @@ export function createFakeApi(): ApiClient {
         input.reviewWindowHours !== job.reviewWindowHours ||
         input.contactRequired !== job.contactRequired
       if (termsChanged && termsLocked(job.id)) {
-        throw new ApiError('invalid_state', 'The stake, review window and contact details are locked once people have applied or are paying.', 409)
+        throw new ApiError('invalid_state', 'The stake, review window and contact details are locked while someone’s stake is held or being paid.', 409)
       }
       Object.assign(job, {
         title: required(input.title, 'Title', 120),
@@ -624,6 +622,15 @@ export function createFakeApi(): ApiClient {
       job.status = 'closed'
       save()
       return { job: publicJob(job), refunded, pending: 0 }
+    },
+
+    async reopenJob(jobId) {
+      await wait()
+      const job = ownedJob(jobId)
+      if (job.status === 'open') throw new ApiError('invalid_state', 'This job is already open.', 409)
+      job.status = 'open'
+      save()
+      return { job: publicJob(job) }
     },
 
     async apply(jobId, input) {

@@ -4,7 +4,7 @@ import { sweep } from '../applications.ts'
 import type { Deps } from '../app.ts'
 import { requireEmployer } from '../auth/session.ts'
 import { HttpError } from '../errors.ts'
-import { jobBody, jobRow, jobsOf, openJobs, ownedJob, publicJob } from '../jobs.ts'
+import { jobBody, jobRow, jobsOf, openJobs, ownedJob, publicJob, termsLocked } from '../jobs.ts'
 import { parse } from '../validate.ts'
 
 const conflict = (message: string) => new HttpError(409, 'invalid_state', message)
@@ -62,8 +62,8 @@ export function jobRoutes({ db, config, fiber }: Deps) {
       input.stake.currency !== job.stake_currency ||
       input.reviewWindowHours !== job.review_window_hours ||
       input.contactRequired !== job.contact_required
-    if (termsChanged && job.paid + job.open_invoices > 0) {
-      throw conflict('The stake, review window and contact details are locked once people have applied or are paying.')
+    if (termsChanged && termsLocked(job)) {
+      throw conflict('The stake, review window and contact details are locked while someone’s stake is held or being paid.')
     }
     db.prepare(
       `UPDATE jobs SET title = ?, company = ?, description = ?, location = ?, field = ?, type = ?, workplace = ?,
@@ -101,6 +101,20 @@ export function jobRoutes({ db, config, fiber }: Deps) {
     await sweep({ db, fiber }, job.id)
     const pending = before('held')
     res.json({ job: publicJob(jobRow(db, job.id)), refunded: held - pending, pending })
+  })
+
+  // A closed job can take applications again. Earlier applications stay closed and refunded; only new ones come in.
+  // Not while closing is still refunding stakes or cancelling invoices, so none of those end up on the open job.
+  router.post('/jobs/:jobId/reopen', signedIn, (req, res) => {
+    const job = ownedJob(db, req.params.jobId, res.locals.employer.id)
+    const unsettled = db
+      .prepare("SELECT count(*) AS n FROM applications WHERE job_id = ? AND status IN ('held', 'awaiting_stake')")
+      .get(job.id) as { n: number }
+    if (job.status === 'closed' && unsettled.n) throw conflict('Stakes from closing this job are still being refunded. Try again in a minute.')
+    const now = Date.now()
+    const opened = db.prepare("UPDATE jobs SET status = 'open', closed_at = NULL, updated_at = ? WHERE id = ? AND status = 'closed'").run(now, job.id)
+    if (!opened.changes) throw conflict('This job is already open.')
+    res.json({ job: publicJob(jobRow(db, job.id)) })
   })
 
   return router

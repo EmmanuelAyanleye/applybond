@@ -200,6 +200,7 @@ export type ApiClient = {
   updateJob(jobId: string, input: CreateJobInput): Promise<Job>
   // pending: held stakes not returned yet because the Fiber node didn't answer; the server returns them shortly.
   closeJob(jobId: string): Promise<{ job: Job; refunded: number; pending?: number }>
+  reopenJob(jobId: string): Promise<{ job: Job }>
 
   apply(jobId: string, input: ApplyInput): Promise<ApplyResult>
   getApplication(applicationId: string, trackingToken: string): Promise<Application>

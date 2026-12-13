@@ -134,6 +134,7 @@ export function createHttpApi(): ApiClient {
     createJob: async (input) => (await request<{ job: ApiClientJob }>('POST', '/jobs', { body: input })).job,
     updateJob: async (jobId, input) => (await request<{ job: ApiClientJob }>('PATCH', `/jobs/${enc(jobId)}`, { body: input })).job,
     closeJob: (jobId) => request('POST', `/jobs/${enc(jobId)}/close`),
+    reopenJob: (jobId) => request('POST', `/jobs/${enc(jobId)}/reopen`),
 
     apply: (jobId, input) => request('POST', `/jobs/${enc(jobId)}/applications`, { body: input }),
     getApplication: async (id, token) =>
