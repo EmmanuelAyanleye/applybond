@@ -43,7 +43,8 @@ export function statsRoutes({ db, config }: Deps) {
     const held = sum("SELECT count(*) AS count, sum(stake_shannons) AS total FROM applications WHERE stake_state = 'held'")
     const refunded = sum("SELECT count(*) AS count, sum(stake_shannons) AS total FROM applications WHERE stake_state = 'refunded'")
     const charity = sum('SELECT count(*) AS count, sum(amount_shannons) AS total FROM spam_log')
-    const waiting = sum('SELECT count(*) AS count, sum(amount_shannons) AS total FROM spam_log WHERE forward_tx_hash IS NULL')
+    // A batch already signed and on its way isn't waiting any more, even before it's on chain.
+    const waiting = sum('SELECT count(*) AS count, sum(amount_shannons) AS total FROM spam_log WHERE forward_tx_hash IS NULL AND forward_id IS NULL')
     // The median of the last 200 refunds: what Fiber took to release a stake once it was decided.
     const times = (
       db.prepare('SELECT refund_ms FROM applications WHERE refund_ms IS NOT NULL ORDER BY updated_at DESC LIMIT 200').all() as { refund_ms: number }[]

@@ -223,8 +223,8 @@ export function SpamLog({ charityAddress, forwarding }: { charityAddress: string
             <div className="h-full rounded-full bg-held-ink transition-[width]" style={{ width: `${Math.min(100, (waiting / batch) * 100)}%` }} />
           </div>
           <p className="text-caption text-muted">
-            A CKB transfer can't be smaller than {batch} CKB, so spam stakes are collected and sent together. They go out on chain within a
-            minute of reaching {batch} CKB.
+            A CKB transfer can't be smaller than {batch} CKB, so spam stakes are collected and sent on chain together once they reach{' '}
+            {batch} CKB.
           </p>
         </div>
       )}
