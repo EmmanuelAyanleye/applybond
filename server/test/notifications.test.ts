@@ -143,9 +143,15 @@ describe('nothing slips past the bell', () => {
   it('times a payment after Fiber answers, so a read during the call cannot hide it', async () => {
     const slow = fakeFiber()
     const status = slow.invoiceStatus
-    let delay = 0
+    // The next status check waits until the test lets it go, so the read lands while Fiber is answering.
+    let gate: { started: () => void; wait: Promise<void> } | null = null
     slow.invoiceStatus = async (hash) => {
-      await new Promise((r) => setTimeout(r, delay))
+      if (gate) {
+        const g = gate
+        gate = null
+        g.started()
+        await g.wait
+      }
       return status(hash)
     }
     const srv = await startServer({}, slow)
@@ -154,10 +160,14 @@ describe('nothing slips past the bell', () => {
     const j = ((await (await c.post('/api/jobs', { title: 'T', company: 'C', description: 'D', location: 'L', field: 'engineering', type: 'full_time', workplace: 'remote', stake: { amount: '5', currency: 'CKB' }, reviewWindowHours: 72, contactRequired: 'email' })).json()) as { job: { id: string } }).job.id
     const a = (await (await client(srv.base).post(`/api/jobs/${j}/applications`, { name: 'Late', email: 'a@example.com', cvUrl: 'https://a.dev/cv', note: 'Hi' })).json()) as Applied
     slow.pay(a.invoice.paymentHash)
-    delay = 150
+    let release!: () => void
+    const asked = new Promise<void>((started) => (gate = { started, wait: new Promise<void>((r) => (release = r)) }))
     const reading = fetch(`${srv.base}/api/applications/${a.application.id}`, { headers: { 'X-Tracking-Token': a.trackingToken } })
-    await new Promise((r) => setTimeout(r, 50))
+    await asked
     await c.post('/api/employer/notifications/read')
+    // A clock tick, so the payment can't be stamped in the same millisecond as the read.
+    await new Promise((r) => setTimeout(r, 5))
+    release()
     await reading
     expect(((await (await c.get('/api/employer/notifications')).json()) as Feed).unread).toBe(1)
     await srv.close()
