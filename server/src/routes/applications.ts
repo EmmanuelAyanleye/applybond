@@ -24,6 +24,7 @@ import { requireEmployer } from '../auth/session.ts'
 import { HttpError, notFound } from '../errors.ts'
 import { ownedJob, jobRow } from '../jobs.ts'
 import { decrypt, encrypt } from '../secrets.ts'
+import { busy } from '../security.ts'
 import { parse, text } from '../validate.ts'
 
 const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
@@ -66,6 +67,13 @@ export function applicationRoutes(deps: Deps) {
     if (job.status !== 'open') throw new HttpError(409, 'job_closed', 'This job is no longer taking applications.')
     const input = parse(applyBody, req.body)
     checkContact(input, job.contact_required)
+    // Files of unpaid applications wait until their invoice runs out. Past this much, new uploads wait too.
+    if (input.cvFile) {
+      const { bytes } = db
+        .prepare("SELECT coalesce(sum(f.size), 0) AS bytes FROM cv_files f JOIN applications a ON a.id = f.application_id WHERE a.status = 'awaiting_stake'")
+        .get() as { bytes: number }
+      if (bytes + input.cvFile.data.length > config.UNPAID_CV_LIMIT_MB * 1024 * 1024) throw busy()
+    }
 
     const preimage = randomBytes(32)
     const paymentHash = `0x${sha256(preimage)}`
@@ -93,7 +101,7 @@ export function applicationRoutes(deps: Deps) {
       ) {
         throw new HttpError(409, 'job_closed', 'This job changed or closed while you were applying. Nothing was taken; check it and try again.')
       }
-      return db.prepare(
+      db.prepare(
       `INSERT INTO applications (id, job_id, name, email, telegram, cv_url, note, status, stake_shannons, stake_currency, stake_state,
         window_hours, payment_hash, preimage_enc, invoice, invoice_expires_at, tracking_token_hash, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'awaiting_stake', ?, ?, 'unpaid', ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -116,19 +124,19 @@ export function applicationRoutes(deps: Deps) {
       now,
       now,
     )
-      && (input.cvFile
-        ? db.prepare('INSERT INTO cv_files (application_id, name, type, size, data, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
-            id,
-            input.cvFile.name,
-            input.cvFile.type,
-            input.cvFile.data.length,
-            input.cvFile.data,
-            now,
-          )
-        : true)
+      if (cv) db.prepare('INSERT INTO cv_files (application_id, name, type, size, data, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, cv.name, cv.type, cv.data.length, cv.data, now)
     }
+    const cv = input.cvFile
+    // The application and its file are saved together, or neither is.
     try {
-      save()
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        save()
+        db.exec('COMMIT')
+      } catch (err) {
+        db.exec('ROLLBACK')
+        throw err
+      }
     } catch (err) {
       await fiber.cancelInvoice(paymentHash).catch(() => undefined)
       throw err
