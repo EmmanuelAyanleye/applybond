@@ -27,8 +27,7 @@ export function createApp(deps: Deps) {
   app.set('query parser', 'simple')
 
   const api = express.Router()
-  // Limits come before the origin check, so preflights count against the budget too.
-  api.use(securityHeaders, noStore, ...rateLimits(deps.config), cors(deps.config), requireJson, requireCsrf(deps.config))
+  api.use(securityHeaders, noStore, corsHeaders(deps.config), ...rateLimits(deps.config), originCheck(deps.config), requireJson, requireCsrf(deps.config))
   api.use(logoUploadRoute(deps))
   api.use(express.json({ limit: BODY_LIMIT, strict: true }))
   api.use(healthRoutes(deps), authRoutes(deps), employerRoutes(deps), jobRoutes(deps), applicationRoutes(deps))
