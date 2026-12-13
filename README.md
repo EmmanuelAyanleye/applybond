@@ -42,7 +42,7 @@ Every way a stake can end was run through the web app against the real server an
 | Reject | `0xaf8317d3…9fae2604` | Cancelled, stake returned |
 | Withdraw | `0x8b1caf4c…b348044` | Cancelled, stake returned |
 | Expiry | `0xd21fd2b0…ceaf0c5e` | Cancelled by the watcher at the deadline |
-| Job closed | `0x07d0c514…3bbc1` | Cancelled, stake returned |
+| Job closed | `0x07d0c514…ddbbc1` | Cancelled, stake returned |
 | Spam | `0x55c55ec0…12d0904f` | Paid, stake kept for charity |
 
 Across the six paths, exactly one stake moved: the spam one. The other five came back to the shannon. The full hashes and details are in [`docs/TESTNET.md`](docs/TESTNET.md).
