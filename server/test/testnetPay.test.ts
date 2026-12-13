@@ -82,9 +82,11 @@ describe('paying a stake from our testnet node', () => {
     const a = await applied('5', t.base)
     const first = await Promise.all([1, 2, 3, 4, 5].map(() => pay(t.base, a.application.id, a.trackingToken)))
     expect(calls).toBe(1)
-    expect(first.map((r) => r.status).sort()).toEqual([202, 202, 202, 202, 500])
+    // Every click in the burst hears that the one payment failed.
+    expect(first.map((r) => r.status)).toEqual([500, 500, 500, 500, 500])
     fail = false
-    expect((await pay(t.base, a.application.id, a.trackingToken)).status).toBe(202)
+    const second = await Promise.all([1, 2, 3].map(() => pay(t.base, a.application.id, a.trackingToken)))
+    expect(second.map((r) => r.status)).toEqual([202, 202, 202])
     expect(calls).toBe(2)
     expect((await pay(t.base, a.application.id, a.trackingToken)).status).toBe(202)
     expect(calls).toBe(2)
