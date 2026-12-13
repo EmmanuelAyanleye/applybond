@@ -1,5 +1,6 @@
 import { createApp } from './app.ts'
 import { loadConfig } from './config.ts'
+import { removeExpiredSessions } from './auth/session.ts'
 import { migrate, openDb } from './db/index.ts'
 import { noFiberNode } from './fiber.ts'
 
@@ -18,6 +19,10 @@ if (config.NODE_ENV === 'production' && config.TRUST_PROXY === 0) {
 const db = openDb(config.DATABASE_PATH)
 const ran = migrate(db)
 if (ran.length) console.log(`Applied migrations: ${ran.join(', ')}`)
+
+// Expired sessions are refused anyway; this just keeps the table small.
+removeExpiredSessions(db)
+setInterval(() => removeExpiredSessions(db), 60 * 60_000).unref()
 
 const server = createApp({ config, db, fiber: noFiberNode }).listen(config.PORT, config.HOST, () => {
   console.log(`ApplyBond API on http://${config.HOST}:${config.PORT} (${config.NODE_ENV}, Fiber ${config.FIBER_NETWORK})`)
