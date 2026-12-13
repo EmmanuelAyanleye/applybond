@@ -113,16 +113,17 @@ Closing a job stops new applications at once, then cancels every held stake on i
 
 | Method and path | Auth | Body | Returns |
 | --- | --- | --- | --- |
-| `POST /jobs/:jobId/applications` | none | `{ name, email, telegram, cvUrl, note }` | `{ application, invoice, trackingToken }` |
+| `POST /jobs/:jobId/applications` | none | `{ name, email, telegram, cvUrl?, cvFile?, note }`. `cvFile` = `{ name, type, data }`: a PDF or .docx, base64, up to 5 MB, checked by its contents. A link, a file or both; at least one | `{ application, invoice, trackingToken }` |
 | `GET /applications/:id` | `X-Tracking-Token` | | `{ application }` |
 | `POST /applications/:id/withdraw` | `X-Tracking-Token` | | `{ application }` |
+| `GET /applications/:id/cv` | employer (the job's owner) | | The uploaded CV as an attachment, once the stake is paid. `404` otherwise |
 | `POST /applications/:id/testnet-pay` | `X-Tracking-Token` | | `202 { status: "paying" }`. Testnet only: our node pays this stake. `400` above `maxStake`, `409` if it isn't waiting for payment, `429` past the hourly limit |
 
 Applying creates the application as `awaiting_stake` and a Fiber hold invoice for the job's stake: `invoice` = `{ invoice, paymentHash, expiresAt }`. Invoices last 30 minutes. An unpaid one then becomes `abandoned`, and the server is the only one to decide that: clients must not conclude it from their own clock. The application only reaches the employer once the invoice is paid and the stake is `held`. Withdrawing is allowed only while it's `held`, and cancels the invoice.
 
 `email` and `telegram` follow the job's `contactRequired`: the required one must be there, the other may be empty. Telegram handles are 5 to 32 letters, numbers or `_`, start with a letter, and are stored with a leading `@`.
 
-`application` = `{ id, jobId, jobTitle, company, name, email, telegram, cvUrl, note, status, stake: { amount, currency, state, paymentHash }, reviewDeadline, decisionReason, createdAt, updatedAt }`.
+`application` = `{ id, jobId, jobTitle, company, name, email, telegram, cvUrl, cvFile, note, status, stake: { amount, currency, state, paymentHash }, reviewDeadline, decisionReason, createdAt, updatedAt }`. `cvUrl` is `null` when only a file was uploaded; `cvFile` is `{ name, size, type }` or `null`.
 
 ### Applications (employer side)
 
