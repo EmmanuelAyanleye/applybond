@@ -10,13 +10,28 @@ function permissiveFiber() {
   const calls = { cancel: 0, settle: 0, create: [] as Parameters<FiberClient['createHoldInvoice']>[0][] }
   let delay = 0
   let settleReplyLost = false
+  let gate: { started: () => void; wait: Promise<void> } | null = null
   const pause = () => new Promise((r) => setTimeout(r, delay))
+  // Holds the next invoice being made until the test lets it go, so a test can act at an exact moment.
+  const holdNextCreate = () => {
+    let release!: () => void
+    let started!: () => void
+    const begun = new Promise<void>((r) => (started = r))
+    gate = { started, wait: new Promise<void>((r) => (release = r)) }
+    return { started: begun, release }
+  }
   const fiber: FiberClient & { pay: (h: string) => void; invoices: typeof real.invoices } = {
     ...real,
     pay: real.pay,
     invoices: real.invoices,
     async createHoldInvoice(input) {
       calls.create.push(input)
+      if (gate) {
+        const g = gate
+        gate = null
+        g.started()
+        await g.wait
+      }
       await pause()
       return real.createHoldInvoice(input)
     },
@@ -36,7 +51,7 @@ function permissiveFiber() {
       if (settleReplyLost) throw fiberDown()
     },
   }
-  return { fiber, calls, slow: (ms: number) => (delay = ms), loseSettleReply: (v: boolean) => (settleReplyLost = v) }
+  return { fiber, calls, holdNextCreate, slow: (ms: number) => (delay = ms), loseSettleReply: (v: boolean) => (settleReplyLost = v) }
 }
 
 const node = permissiveFiber()
@@ -195,13 +210,13 @@ describe('applying while the job changes', () => {
   it('refuses, and cancels the invoice, if the job closes or its terms change mid-apply', async () => {
     for (const change of ['close', 'terms'] as const) {
       const { c, job } = await employerWithJob()
-      node.slow(60)
+      const creating = node.holdNextCreate()
       const applying = client(s.base).post(`/api/jobs/${job.id}/applications`, applicant)
-      await new Promise((r) => setTimeout(r, 20))
+      await creating.started
       if (change === 'close') await c.post(`/api/jobs/${job.id}/close`)
       else expect((await c.patch(`/api/jobs/${job.id}`, { ...jobBody, reviewWindowHours: 24 })).status).toBe(200)
+      creating.release()
       const res = await applying
-      node.slow(0)
       expect(await errorOf(res)).toMatchObject({ status: 409, code: 'job_closed' })
       const made = node.calls.create.at(-1)!
       expect(node.fiber.invoices.get(made.paymentHash)?.status).toBe('cancelled')
