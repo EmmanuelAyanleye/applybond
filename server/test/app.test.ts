@@ -187,7 +187,10 @@ describe('rate limits', () => {
       fetch(`${limited.base}/api/health`, { method: 'OPTIONS', headers: { Origin: SITE, 'Access-Control-Request-Method': 'POST' } })
     expect((await preflight()).status).toBe(204)
     expect((await preflight()).status).toBe(204)
-    expect((await preflight()).status).toBe(429)
+    const refused = await preflight()
+    expect(refused.status).toBe(429)
+    // Still readable by our site, so it can say why.
+    expect(refused.headers.get('access-control-allow-origin')).toBe(SITE)
     await limited.close()
   })
 })

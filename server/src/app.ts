@@ -4,7 +4,7 @@ import type { Db } from './db/index.ts'
 import { errorHandler, unknownRoute } from './errors.ts'
 import type { FiberClient } from './fiber.ts'
 import { healthRoutes } from './routes/health.ts'
-import { cors, noStore, rateLimits, requireJson, securityHeaders } from './security.ts'
+import { corsHeaders, noStore, originCheck, rateLimits, requireJson, securityHeaders } from './security.ts'
 
 export type Deps = { config: Config; db: Db; fiber: FiberClient }
 
@@ -21,8 +21,7 @@ export function createApp(deps: Deps) {
   app.set('query parser', 'simple')
 
   const api = express.Router()
-  // Limits come before the origin check, so preflights count against the budget too.
-  api.use(securityHeaders, noStore, ...rateLimits(deps.config), cors(deps.config), requireJson)
+  api.use(securityHeaders, noStore, corsHeaders(deps.config), ...rateLimits(deps.config), originCheck(deps.config), requireJson)
   api.use(express.json({ limit: BODY_LIMIT, strict: true }))
   api.use(healthRoutes(deps))
   api.use(unknownRoute)
