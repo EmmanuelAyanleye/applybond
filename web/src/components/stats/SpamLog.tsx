@@ -28,7 +28,16 @@ const cleanHash = (value: string) => value.replace(/^\s*0[xX]/, '0x').replace(/[
 const ckb = (amount: string) => `${Number(amount).toLocaleString('en', { maximumFractionDigits: 8 })} CKB`
 
 // The public log in numbered pages. Filters and the page live in the URL, so any view can be shared as a link.
-export function SpamLog({ charityAddress, forwarding }: { charityAddress: string | null; forwarding: Stats['forwarding'] | null }) {
+export function SpamLog({
+  charityAddress,
+  forwarding,
+  refreshedAt,
+}: {
+  charityAddress: string | null
+  forwarding: Stats['forwarding'] | null
+  // When the totals above were last fetched. The log refreshes with them, so the two never disagree.
+  refreshedAt?: string
+}) {
   const waiting = forwarding ? Number(forwarding.waiting.amount) : 0
   const batch = forwarding ? Number(forwarding.batchMinimum) : 61
   const progress = `${ckb(String(waiting))} of ${batch} CKB`
@@ -81,6 +90,12 @@ export function SpamLog({ charityAddress, forwarding }: { charityAddress: string
   const query: SpamLogQuery = { jobId: jobId || undefined, since, status, hash: hash || undefined, limit: PAGE, page: asked }
   const key = JSON.stringify(query)
   const { data: first, error, loading, reload } = useQuery(() => api.spamLog(query), [key])
+  const seen = useRef(refreshedAt)
+  useEffect(() => {
+    if (!refreshedAt || seen.current === refreshedAt) return
+    if (seen.current) reload()
+    seen.current = refreshedAt
+  }, [refreshedAt, reload])
 
   useEffect(() => {
     if (!first || !scrollPending.current) return
@@ -241,10 +256,10 @@ export function SpamLog({ charityAddress, forwarding }: { charityAddress: string
                 <span
                   className={cn(
                     'mono-label shrink-0 rounded-full px-2.5 py-1',
-                    e.forwardTxHash ? 'bg-refunded text-refunded-ink' : 'bg-held text-held-ink',
+                    e.forwardStatus === 'sent' ? 'bg-refunded text-refunded-ink' : e.forwardStatus === 'sending' ? 'bg-chain-subtle text-chain' : 'bg-held text-held-ink',
                   )}
                 >
-                  {e.forwardTxHash ? statusLabels.sent : statusLabels.waiting}
+                  {e.forwardStatus === 'sent' ? statusLabels.sent : e.forwardStatus === 'sending' ? 'Sending to charity' : statusLabels.waiting}
                 </span>
               </div>
               <p className="truncate text-small text-muted">
@@ -257,6 +272,11 @@ export function SpamLog({ charityAddress, forwarding }: { charityAddress: string
                 <HashChip value={e.paymentHash} kind="Payment" />
                 {e.forwardTxHash ? (
                   <HashChip value={e.forwardTxHash} kind="Forward" />
+                ) : e.forwardStatus === 'sending' ? (
+                  <span className="mono-label inline-flex items-center gap-2 rounded-md border border-dashed border-line-chain px-2.5 text-chain">
+                    <span className="size-1.5 animate-pulse rounded-full bg-chain" aria-hidden="true" />
+                    On its way · confirming on chain
+                  </span>
                 ) : (
                   <span className="mono-label inline-flex items-center rounded-md border border-dashed border-line-strong px-2.5 text-muted">
                     {forwarding ? `Next batch · ${progress}` : 'Forward pending'}

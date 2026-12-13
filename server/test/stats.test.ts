@@ -19,7 +19,7 @@ type Stats = {
   charityAddress: string | null
   forwarding: { waiting: { count: number; amount: string }; batchMinimum: string }
 }
-type Entry = { id: string; jobId: string; jobTitle: string; amount: string; paymentHash: string; flaggedAt: string; forwardTxHash: string | null }
+type Entry = { id: string; jobId: string; jobTitle: string; amount: string; paymentHash: string; flaggedAt: string; forwardTxHash: string | null; forwardStatus: string }
 type Page = { entries: Entry[]; page: number; pages: number; total: number; jobs: { id: string; title: string }[] }
 
 const stats = async () => (await (await fetch(`${s.base}/api/stats`)).json()) as Stats
@@ -126,6 +126,20 @@ describe('spam log', () => {
     expect((await stats()).forwarding.waiting).toEqual({ count: db.n, amount: String(db.t / 1e8) })
   })
 
+  it('shows a stake in a transfer on its way as sending, under sent, and no longer waiting', async () => {
+    const row = s.db.prepare('SELECT id, amount_shannons FROM spam_log WHERE forward_tx_hash IS NULL AND forward_id IS NULL LIMIT 1').get() as { id: string; amount_shannons: number }
+    const f = s.db
+      .prepare("INSERT INTO charity_forwards (tx_hash, raw_tx, to_address, amount_shannons, status, created_at) VALUES (?, '{}', ?, ?, 'pending', ?)")
+      .run(`0x${'ab'.repeat(31)}cd`, CHARITY, row.amount_shannons, Date.now())
+    s.db.prepare('UPDATE spam_log SET forward_id = ? WHERE id = ?').run(f.lastInsertRowid, row.id)
+    const all = (await log('?limit=50')).entries
+    expect(all.find((e) => e.id === row.id)).toMatchObject({ forwardStatus: 'sending', forwardTxHash: null })
+    expect(all.every((e) => e.forwardStatus === (e.forwardTxHash ? 'sent' : e.id === row.id ? 'sending' : 'waiting'))).toBe(true)
+    expect((await log('?status=sent&limit=50')).entries.some((e) => e.id === row.id)).toBe(true)
+    expect((await log('?status=waiting&limit=50')).entries.some((e) => e.id === row.id)).toBe(false)
+    s.db.prepare('UPDATE spam_log SET forward_id = NULL WHERE id = ?').run(row.id)
+  })
+
   it('stops counting a batch as waiting once it is signed and on its way', async () => {
     const before = (await stats()).forwarding.waiting
     const row = s.db.prepare('SELECT id, amount_shannons FROM spam_log WHERE forward_tx_hash IS NULL AND forward_id IS NULL LIMIT 1').get() as { id: string; amount_shannons: number }
@@ -207,7 +221,7 @@ describe('what the public log shows', () => {
     const a = await heldApp(job.id)
     await decide(c, a.application.id, 'spam')
     const entry = (await log(`?jobId=${job.id}`)).entries[0]!
-    expect(Object.keys(entry).sort()).toEqual(['amount', 'company', 'currency', 'flaggedAt', 'forwardTxHash', 'id', 'jobId', 'jobTitle', 'paymentHash'].sort())
+    expect(Object.keys(entry).sort()).toEqual(['amount', 'company', 'currency', 'flaggedAt', 'forwardStatus', 'forwardTxHash', 'id', 'jobId', 'jobTitle', 'paymentHash'].sort())
   })
 
   it('times a refund that came back through closing the job', async () => {

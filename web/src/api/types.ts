@@ -115,8 +115,10 @@ export type SpamLogEntry = {
   // Proves the hold invoice was settled.
   paymentHash: string
   flaggedAt: string
-  // Proves the amount reached the charity address; null until it's forwarded.
+  // Proves the amount reached the charity address; null until that transfer is on chain.
   forwardTxHash: string | null
+  // waiting for a batch, sending (in a transfer on its way, not yet on chain), or sent.
+  forwardStatus: 'waiting' | 'sending' | 'sent'
 }
 
 export const spamWindows = ['7d', '30d', 'all'] as const

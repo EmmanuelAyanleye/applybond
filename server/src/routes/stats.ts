@@ -32,6 +32,7 @@ type Entry = {
   payment_hash: string
   flagged_at: number
   forward_tx_hash: string | null
+  forward_id: number | null
 }
 
 export function statsRoutes({ db, config }: Deps) {
@@ -78,8 +79,9 @@ export function statsRoutes({ db, config }: Deps) {
       where.push('flagged_at >= ?')
       args.push(Date.now() - (q.since === '7d' ? 7 : 30) * DAY)
     }
-    if (q.status === 'waiting') where.push('forward_tx_hash IS NULL')
-    if (q.status === 'sent') where.push('forward_tx_hash IS NOT NULL')
+    // A stake in a transfer that's signed and on its way counts as sent: it has left the queue.
+    if (q.status === 'waiting') where.push('forward_tx_hash IS NULL AND forward_id IS NULL')
+    if (q.status === 'sent') where.push('(forward_tx_hash IS NOT NULL OR forward_id IS NOT NULL)')
     if (q.hash) {
       where.push('(lower(payment_hash) LIKE ? OR lower(forward_tx_hash) LIKE ?)')
       args.push(`%${q.hash}%`, `%${q.hash}%`)
@@ -110,6 +112,8 @@ export function statsRoutes({ db, config }: Deps) {
         paymentHash: r.payment_hash,
         flaggedAt: new Date(r.flagged_at).toISOString(),
         forwardTxHash: r.forward_tx_hash,
+        // waiting for a batch, sending (in a transfer not yet on chain), or sent (forwardTxHash is on chain).
+        forwardStatus: r.forward_tx_hash ? 'sent' : r.forward_id !== null ? 'sending' : 'waiting',
       })),
       page,
       pages,

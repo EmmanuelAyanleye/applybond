@@ -18,8 +18,8 @@ A demo copy that runs entirely in your browser, with a "simulate payment" button
 
 A two-minute check:
 1. Open **Post a job**, sign up as an employer and post a job with a 5 CKB stake.
-2. Open the job from the board and apply. You get a real hold invoice; press **Pay with our testnet node**. The stake shows as held within seconds.
-3. Keep the tracking link it gives you.
+2. Open the job from the board and apply with a CV link or a PDF/Word file. You get a real hold invoice; press **Pay with our testnet node**. The stake shows as held within seconds.
+3. Keep the tracking link it gives you, or make a 6-character short link from the tracker.
 4. Back on the employer dashboard, the bell shows the new application. Open it and reject it with a note. The tracking link now shows the stake refunded and your note.
 5. Apply again and mark that one as spam. It shows up on the **Transparency** page as a stake kept for charity.
 
@@ -27,7 +27,7 @@ A two-minute check:
 
 | Part | Status |
 | --- | --- |
-| Website (all screens, employer accounts, apply flow, tracker, review page, notifications, transparency page) | Real, live at applybond.vercel.app |
+| Website (all screens, employer accounts, apply flow with CV uploads, tracker and short links, review page, notifications, closing and reopening jobs, transparency page) | Real, live at applybond.vercel.app |
 | Backend API (accounts, jobs, applications, stats, spam log, notifications) | Real, in `server/`, running on our server |
 | Fiber hold invoices: create, check, cancel, settle | Real, on CKB testnet, with official `fnn` v0.10.1 nodes |
 | Watchers: paid stakes, review deadlines, lapsed invoices | Real, run every 15 seconds by the server |
@@ -49,9 +49,10 @@ Every way a stake can end was run through the web app against the real server an
 
 Across the six paths, exactly one stake moved: the spam one. The other five came back to the shannon. The full hashes and details are in [`docs/TESTNET.md`](docs/TESTNET.md).
 
-Charity transfers on testnet, 61 CKB each (a CKB transfer can't be smaller than 61 CKB, so small spam stakes are batched):
+Charity transfers on testnet (a CKB transfer can't be smaller than 61 CKB, so spam stakes are batched until there's at least that much):
 - [`0x70910d28…e448`](https://testnet.explorer.nervos.org/transaction/0x70910d286c7cad096e5c7375e8e801374e81ca37b2853154ef00770e6a54e448)
 - [`0x53c4f4b6…bf3c35`](https://testnet.explorer.nervos.org/transaction/0x53c4f4b61ab96145934beaeed43a0691ca8d80f22ceadc04a1971b722cbf3c35)
+- [`0xc8ce2239…fd93e44`](https://testnet.explorer.nervos.org/transaction/0xc8ce2239e52b641ce0f82d36495b8202ddb18ab0ef04c82ca8e38fad7fd93e44), 80 CKB from three spam stakes on the live site
 
 ## How it works
 
