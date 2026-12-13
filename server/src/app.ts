@@ -15,7 +15,7 @@ import { statsRoutes } from './routes/stats.ts'
 import type { TestnetPayer } from './testnetPayer.ts'
 import { testnetPayRoutes } from './routes/testnetPay.ts'
 import { shortLinkRoutes } from './routes/shortLinks.ts'
-import { corsHeaders, noStore, originCheck, rateLimits, requireJson, securityHeaders } from './security.ts'
+import { corsHeaders, noStore, originCheck, rateLimits, requireJson, securityHeaders, uploadGate } from './security.ts'
 
 export type Deps = { config: Config; db: Db; fiber: FiberClient; testnetPayer?: TestnetPayer }
 
@@ -23,6 +23,7 @@ export type Deps = { config: Config; db: Db; fiber: FiberClient; testnetPayer?: 
 // above this parser with its own, so this one never sees it.
 // Room for the longest text field (a 5,000-character description) even in emoji, which JSON can send as 12 bytes each.
 export const BODY_LIMIT = '64kb'
+export const APPLY_BODY_LIMIT = '7mb'
 
 export function createApp(deps: Deps) {
   const app = express()
@@ -34,6 +35,8 @@ export function createApp(deps: Deps) {
   const api = express.Router()
   api.use(securityHeaders, noStore, corsHeaders(deps.config), ...rateLimits(deps.config), originCheck(deps.config), requireJson, requireCsrf(deps.config))
   api.use(logoUploadRoute(deps))
+  // Applying can carry a CV file (up to 5 MB, base64 in JSON), so only that route reads larger bodies.
+  api.use('/jobs/:jobId/applications', uploadGate(deps.config.UPLOADS_AT_ONCE, deps.config.UPLOAD_READ_SECONDS), express.json({ limit: APPLY_BODY_LIMIT, strict: true }))
   api.use(express.json({ limit: BODY_LIMIT, strict: true }))
   api.use(healthRoutes(deps), authRoutes(deps), employerRoutes(deps), jobRoutes(deps), applicationRoutes(deps), testnetPayRoutes(deps), shortLinkRoutes(deps), statsRoutes(deps), notificationRoutes(deps))
   // The pay button for local development: never in production, never with a real node, and only on a server

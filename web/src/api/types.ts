@@ -64,7 +64,11 @@ export type Application = {
   name: string
   email: string | null
   telegram: string | null
-  cvUrl: string
+  // The link the applicant gave, if any, and the CV file they uploaded, if any. At least one is set.
+  cvUrl: string | null
+  cvFile: { name: string; size: number; type: string } | null
+  // Demo builds only: the uploaded file itself, kept in the browser.
+  cvFileUrl?: string
   note: string
   status: ApplicationStatus
   stake: Money & { state: StakeState; paymentHash: string }
@@ -155,7 +159,8 @@ export type CreateJobInput = {
   contactRequired: ContactRule
 }
 
-export type ApplyInput = { name: string; email: string; telegram: string; cvUrl: string; note: string }
+export type CvUpload = { name: string; type: string; data: string }
+export type ApplyInput = { name: string; email: string; telegram: string; cvUrl: string; note: string; cvFile?: CvUpload | null }
 
 export type Decision = 'accept' | 'reject' | 'spam'
 

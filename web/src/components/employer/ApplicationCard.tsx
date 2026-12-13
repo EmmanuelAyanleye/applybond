@@ -2,9 +2,12 @@ import { useState, type ReactNode } from 'react'
 import type { Application, Decision } from '../../api/types'
 import { cn } from '../../lib/cn'
 import { formatAgo, formatMoney, formatRemaining } from '../../lib/format'
+import { cvDownloadUrl } from '../../api'
 import { isWebUrl } from '../../lib/validate'
 import { Button } from '../ui/Button'
 import { StakeStatus, type StakeState } from '../ui/StakeStatus'
+
+const fileSize = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
 
 const outcome: Partial<Record<Application['status'], string>> = {
   accepted: 'Accepted · stake refunded',
@@ -84,19 +87,41 @@ export function ApplicationCard({ app, now, onDecide }: { app: Application; now:
           </Row>
         )}
         <Row label="CV">
-          {/* Checked again here: links are shown to employers, so only plain web addresses become clickable. */}
-          {isWebUrl(app.cvUrl) ? (
-            <a
-              href={app.cvUrl}
-              target="_blank"
-              rel="noopener noreferrer nofollow"
-              className="block truncate text-ink underline-offset-4 hover:text-brand-ink hover:underline"
-            >
-              {app.cvUrl.replace(/^https?:\/\//, '')} ↗
-            </a>
-          ) : (
-            <span className="break-all text-muted">{app.cvUrl}</span>
-          )}
+          <div className="flex flex-col gap-1">
+            {/* Checked again here: links are shown to employers, so only plain web addresses become clickable. */}
+            {app.cvUrl &&
+              (isWebUrl(app.cvUrl) ? (
+                <a
+                  href={app.cvUrl}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  className="block truncate text-ink underline-offset-4 hover:text-brand-ink hover:underline"
+                >
+                  {app.cvUrl.replace(/^https?:\/\//, '')} ↗
+                </a>
+              ) : (
+                <span className="break-all text-muted">{app.cvUrl}</span>
+              ))}
+            {app.cvFile &&
+              (() => {
+                const href = cvDownloadUrl(app)
+                const label = `${app.cvFile.type === 'application/pdf' ? 'PDF' : 'Word'} · ${fileSize(app.cvFile.size)}`
+                return href ? (
+                  <a
+                    href={href}
+                    download={app.cvFile.name}
+                    className="block truncate text-ink underline-offset-4 hover:text-brand-ink hover:underline"
+                    title={app.cvFile.name}
+                  >
+                    Download CV ({label}) ↓
+                  </a>
+                ) : (
+                  <span className="block truncate text-muted" title={app.cvFile.name}>
+                    {app.cvFile.name} ({label}) · not kept in the demo
+                  </span>
+                )
+              })()}
+          </div>
         </Row>
       </dl>
 

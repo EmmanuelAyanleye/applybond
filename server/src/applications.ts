@@ -38,27 +38,66 @@ const optionalText = (label: string, max: number, message: string) =>
     .nullish()
     .transform((v) => v || null)
 
+export const CV_TYPES = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'] as const
+export const CV_MAX_BYTES = 5 * 1024 * 1024
+
+// The file's own bytes, not its name: a PDF starts with %PDF-, and a .docx is a zip with a word/ folder inside.
+function looksLike(type: (typeof CV_TYPES)[number], data: Buffer) {
+  if (type === 'application/pdf') return data.subarray(0, 5).toString('latin1') === '%PDF-'
+  return data.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04])) && data.includes('word/')
+}
+
 export const applyBody = z.object({
   name: requiredText('name', 80),
   email: optionalText('email', 120, 'That email address looks wrong.').refine((v) => v === null || EMAIL.test(v), 'That email address looks wrong.'),
   telegram: optionalText('Telegram handle', 33, 'That Telegram handle looks wrong.')
     .refine((v) => v === null || TELEGRAM.test(v), 'That Telegram handle looks wrong.')
     .transform((v) => (v ? `@${v.replace(/^@/, '')}` : null)),
+  // A link, an uploaded file, or both; at least one (checked below).
   cvUrl: z
-    .string({ error: 'Add a link to your CV or portfolio.' })
+    .string()
     .pipe(text('CV link'))
-    .pipe(z.string().min(1, 'Add a link to your CV or portfolio.').max(500, 'Keep the CV link under 500 characters.'))
+    .pipe(z.string().max(500, 'Keep the CV link under 500 characters.'))
+    .nullish()
     .transform((v, ctx) => {
+      if (!v) return null
       const url = publicUrl(v)
       if (url && url.length <= 500) return url
       ctx.addIssue({ code: 'custom', message: 'The CV link must be a web address starting with http:// or https://' })
       return z.NEVER
     }),
+  cvFile: z
+    .object({
+      name: z.string({ error: 'Give your CV file a name.' }).pipe(text('file name')),
+      type: z.enum(CV_TYPES, { error: 'Upload your CV as a PDF or Word (.docx) file.' }),
+      // Base64. 5 MB of file is about 7 million characters.
+      data: z.string().max(7_000_000, 'Keep your CV under 5 MB.'),
+    })
+    .nullish()
+    .transform((f, ctx) => {
+      if (!f) return null
+      const data = /^[A-Za-z0-9+/]*={0,2}$/.test(f.data) ? Buffer.from(f.data, 'base64') : null
+      if (!data || !data.length) {
+        ctx.addIssue({ code: 'custom', message: 'That CV file could not be read. Try choosing it again.' })
+        return z.NEVER
+      }
+      if (data.length > CV_MAX_BYTES) {
+        ctx.addIssue({ code: 'custom', message: 'Keep your CV under 5 MB.' })
+        return z.NEVER
+      }
+      if (!looksLike(f.type, data)) {
+        ctx.addIssue({ code: 'custom', message: "That file isn't a real PDF or Word document. Upload your CV as a PDF or .docx." })
+        return z.NEVER
+      }
+      // Only the base name, so a path in it never reaches a download header.
+      const name = Array.from(f.name.split(/[\\/]/).pop()!.replace(/["\r\n]/g, '').trim() || 'cv').slice(-120).join('')
+      return { name, type: f.type, data }
+    }),
   note: z
     .string({ error: 'Tell the employer why you want this role.' })
     .pipe(text('note'))
     .pipe(z.string().min(1, 'Tell the employer why you want this role.').max(2000, 'Keep your note under 2,000 characters.')),
-})
+}).refine((a) => a.cvUrl || a.cvFile, { message: 'Add a link to your CV or portfolio, or upload your CV.', path: ['cvUrl'] })
 
 export function checkContact(input: z.output<typeof applyBody>, rule: string) {
   if (rule !== 'telegram' && !input.email) throw new HttpError(400, 'bad_request', 'This employer needs your email.')
@@ -77,6 +116,9 @@ export type ApplicationRow = {
   email: string | null
   telegram: string | null
   cv_url: string
+  cv_file_name: string | null
+  cv_file_size: number | null
+  cv_file_type: string | null
   note: string
   status: (typeof STATUSES)[number]
   stake_shannons: number
@@ -94,8 +136,9 @@ export type ApplicationRow = {
 
 export const SELECT = `
   SELECT a.*, j.title AS job_title, j.company AS job_company, j.status AS job_status, j.owner_id,
-    COALESCE(a.window_hours, j.review_window_hours) AS review_window_hours
-  FROM applications a JOIN jobs j ON j.id = a.job_id`
+    COALESCE(a.window_hours, j.review_window_hours) AS review_window_hours,
+    f.name AS cv_file_name, f.size AS cv_file_size, f.type AS cv_file_type
+  FROM applications a JOIN jobs j ON j.id = a.job_id LEFT JOIN cv_files f ON f.application_id = a.id`
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString())
 
@@ -109,7 +152,9 @@ export function publicApplication(row: ApplicationRow) {
     name: row.name,
     email: row.email,
     telegram: row.telegram,
-    cvUrl: row.cv_url,
+    // A file-only application stores its own download path here; that's not a link the applicant gave.
+    cvUrl: row.cv_url.startsWith('/') ? null : row.cv_url,
+    cvFile: row.cv_file_name ? { name: row.cv_file_name, size: row.cv_file_size!, type: row.cv_file_type! } : null,
     note: row.note,
     status: row.status,
     stake: { amount: fromShannons(row.stake_shannons), currency: row.stake_currency, state: row.stake_state, paymentHash: row.payment_hash },
@@ -249,6 +294,8 @@ export async function sweep(deps: Pick<Deps, 'db' | 'fiber'>, jobId?: string) {
         .all(now, ...args),
     )
     for (const id of ids) await syncApplication(deps, id)
+    // A CV uploaded with a stake that was never paid is never seen by anyone, so it isn't kept.
+    deps.db.prepare("DELETE FROM cv_files WHERE application_id IN (SELECT id FROM applications WHERE status = 'abandoned')").run()
     return ids.size
   } finally {
     if (!jobId) sweeping = false

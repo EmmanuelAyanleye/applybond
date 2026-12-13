@@ -2,7 +2,7 @@ import { ApiError, type ApiErrorCode } from './errors'
 import { SESSION_ENDED } from './session'
 import type { ApiClient } from './types'
 
-const BASE = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '')
+export const BASE = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '')
 const TIMEOUT_MS = 15_000
 
 type Method = 'GET' | 'POST' | 'PATCH'

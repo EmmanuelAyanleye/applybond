@@ -1,5 +1,5 @@
 import type { RequestHandler } from 'express'
-import { rateLimit } from 'express-rate-limit'
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit'
 import helmet from 'helmet'
 import type { Config } from './config.ts'
 import { forbidden, HttpError } from './errors.ts'
@@ -53,6 +53,40 @@ export function originCheck(config: Config): RequestHandler {
     if (!ok && req.method !== 'GET' && req.method !== 'HEAD') {
       return next(forbidden('This site is not allowed to call the ApplyBond API.'))
     }
+    next()
+  }
+}
+
+export const busy = () => new HttpError(429, 'rate_limited', 'A lot of CVs are being uploaded right now. Wait a few seconds and try again.')
+
+// Each upload sits in memory a few times over while it's read and checked (the body, the JSON, the file), so only
+// a few large bodies are read at once across the site, one per visitor, and each has a time limit to arrive in, so a
+// slow sender can't hold a place. Small ones, like an application with only a link, pass.
+export function uploadGate(atOnce: number, readSeconds: number): RequestHandler {
+  let active = 0
+  const uploading = new Set<string>()
+  return (req, res, next) => {
+    const large = req.headers['transfer-encoding'] !== undefined || Number(req.headers['content-length'] ?? 0) > 64 * 1024
+    if (!large) return next()
+    const visitor = ipKeyGenerator(req.ip ?? '')
+    if (uploading.has(visitor) || active >= atOnce) {
+      res.set('Retry-After', '5')
+      return next(uploading.has(visitor) ? new HttpError(429, 'rate_limited', 'Your last CV is still uploading. Wait for it to finish, then try again.') : busy())
+    }
+    active++
+    uploading.add(visitor)
+    const tooSlow = setTimeout(() => req.destroy(), readSeconds * 1000)
+    req.on('end', () => clearTimeout(tooSlow))
+    let released = false
+    const release = () => {
+      if (released) return
+      released = true
+      clearTimeout(tooSlow)
+      active--
+      uploading.delete(visitor)
+    }
+    res.on('finish', release)
+    res.on('close', release)
     next()
   }
 }

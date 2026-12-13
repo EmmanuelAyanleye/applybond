@@ -38,8 +38,8 @@ export function validateApplication(input: ApplyInput, rule: ContactRule) {
   if (!tg && needsTelegram(rule)) errors.telegram = 'This employer needs your Telegram handle.'
   else if (tg && !handle.test(tg)) errors.telegram = 'Use a Telegram handle like @ada_dev: 5 to 32 letters, numbers or _, starting with a letter.'
 
-  if (!cvUrl) errors.cvUrl = 'Add a link to your CV or portfolio.'
-  else if (cvUrl.length > LIMITS.cvUrl || !isWebUrl(cvUrl)) errors.cvUrl = 'Use a full web link starting with http:// or https://'
+  if (!cvUrl && !input.cvFile) errors.cvUrl = 'Add a link to your CV or portfolio, or upload your CV below.'
+  else if (cvUrl && (cvUrl.length > LIMITS.cvUrl || !isWebUrl(cvUrl))) errors.cvUrl = 'Use a full web link starting with http:// or https://'
 
   if (!note) errors.note = 'Tell the employer why you want this role.'
   else if (note.length > LIMITS.note) errors.note = `Keep it under ${LIMITS.note} characters.`

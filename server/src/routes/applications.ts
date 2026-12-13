@@ -24,6 +24,7 @@ import { requireEmployer } from '../auth/session.ts'
 import { HttpError, notFound } from '../errors.ts'
 import { ownedJob, jobRow } from '../jobs.ts'
 import { decrypt, encrypt } from '../secrets.ts'
+import { busy } from '../security.ts'
 import { parse, text } from '../validate.ts'
 
 const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
@@ -66,6 +67,13 @@ export function applicationRoutes(deps: Deps) {
     if (job.status !== 'open') throw new HttpError(409, 'job_closed', 'This job is no longer taking applications.')
     const input = parse(applyBody, req.body)
     checkContact(input, job.contact_required)
+    // Files of unpaid applications wait until their invoice runs out. Past this much, new uploads wait too.
+    if (input.cvFile) {
+      const { bytes } = db
+        .prepare("SELECT coalesce(sum(f.size), 0) AS bytes FROM cv_files f JOIN applications a ON a.id = f.application_id WHERE a.status = 'awaiting_stake'")
+        .get() as { bytes: number }
+      if (bytes + input.cvFile.data.length > config.UNPAID_CV_LIMIT_MB * 1024 * 1024) throw busy()
+    }
 
     const preimage = randomBytes(32)
     const paymentHash = `0x${sha256(preimage)}`
@@ -93,7 +101,7 @@ export function applicationRoutes(deps: Deps) {
       ) {
         throw new HttpError(409, 'job_closed', 'This job changed or closed while you were applying. Nothing was taken; check it and try again.')
       }
-      return db.prepare(
+      db.prepare(
       `INSERT INTO applications (id, job_id, name, email, telegram, cv_url, note, status, stake_shannons, stake_currency, stake_state,
         window_hours, payment_hash, preimage_enc, invoice, invoice_expires_at, tracking_token_hash, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'awaiting_stake', ?, ?, 'unpaid', ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -103,7 +111,7 @@ export function applicationRoutes(deps: Deps) {
       input.name,
       input.email,
       input.telegram,
-      input.cvUrl,
+      input.cvUrl ?? `/api/applications/${id}/cv`,
       input.note,
       job.stake_shannons,
       job.stake_currency,
@@ -116,9 +124,19 @@ export function applicationRoutes(deps: Deps) {
       now,
       now,
     )
+      if (cv) db.prepare('INSERT INTO cv_files (application_id, name, type, size, data, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, cv.name, cv.type, cv.data.length, cv.data, now)
     }
+    const cv = input.cvFile
+    // The application and its file are saved together, or neither is.
     try {
-      save()
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        save()
+        db.exec('COMMIT')
+      } catch (err) {
+        db.exec('ROLLBACK')
+        throw err
+      }
     } catch (err) {
       await fiber.cancelInvoice(paymentHash).catch(() => undefined)
       throw err
@@ -134,6 +152,23 @@ export function applicationRoutes(deps: Deps) {
     const row = trackedApplication(db, req)
     await syncApplication(deps, row.id)
     res.json({ application: publicApplication(applicationRow(db, row.id)) })
+  })
+
+  // The uploaded CV, for the job's employer only, and only once the stake is paid (that's when they can see it).
+  // Always a download, never shown inline, so a file can't run anything on the site.
+  router.get('/applications/:applicationId/cv', signedIn, (req, res) => {
+    const row = db.prepare(`${SELECT} WHERE a.id = ?`).get(String(req.params.applicationId ?? '')) as ApplicationRow | undefined
+    if (!row || row.owner_id !== res.locals.employer.id || row.status === 'awaiting_stake' || row.status === 'abandoned') throw missing()
+    const file = db.prepare('SELECT name, type, data FROM cv_files WHERE application_id = ?').get(row.id) as
+      | { name: string; type: string; data: Uint8Array }
+      | undefined
+    if (!file) throw missing()
+    const ascii = file.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_')
+    res.setHeader('Content-Type', file.type)
+    res.setHeader('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(file.name)}`)
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox")
+    res.setHeader('Cache-Control', 'private, no-store')
+    res.send(Buffer.from(file.data))
   })
 
   router.post('/applications/:applicationId/withdraw', async (req, res) => {
