@@ -97,3 +97,50 @@ describe('uploading a CV with an application', () => {
     expect(res.status).toBe(413)
   })
 })
+
+describe('many uploads at once', () => {
+  it('reads only a few large bodies at a time, across every visitor, and lets small ones through', async () => {
+    const { request } = await import('node:http')
+    const t = await startServer({ UPLOADS_AT_ONCE: '2' }, node)
+    const { job } = await (async () => {
+      const c = client(t.base)
+      await c.post('/api/auth/signup', { name: 'Ada', company: 'Nodeway', email: 'gate@example.com', password: 'correct horse battery' })
+      return { job: ((await (await c.post('/api/jobs', { title: 'Designer', company: 'Nodeway', description: 'Design.', location: 'Remote', field: 'design', type: 'full_time', workplace: 'remote', stake: { amount: '5', currency: 'CKB' }, reviewWindowHours: 72, contactRequired: 'email' })).json()) as { job: { id: string } }).job }
+    })()
+    const url = new URL(`${t.base}/api/jobs/${job.id}/applications`)
+    const csrf = await fetch(`${t.base}/api/auth/csrf`)
+    const token = ((await csrf.json()) as { csrfToken: string }).csrfToken
+    const cookie = csrf.headers.getSetCookie()[0]!.split(';')[0]!
+    // Two uploads that send their headers and then stall, holding both places.
+    const stalled = [1, 2].map(() => {
+      const r = request(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': String(6_000_000), Cookie: cookie, 'X-CSRF-Token': token } })
+      r.on('error', () => undefined)
+      r.write('{"name":"')
+      return r
+    })
+    await new Promise((r) => setTimeout(r, 200))
+    const big = { ...base, cvFile: file(Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(200_000, 65)])) }
+    const third = await client(t.base).post(`/api/jobs/${job.id}/applications`, big)
+    expect(await errorOf(third)).toMatchObject({ status: 429, code: 'rate_limited', message: expect.stringMatching(/CVs are being uploaded/) })
+    expect(third.headers.get('retry-after')).toBe('5')
+    expect((await client(t.base).post(`/api/jobs/${job.id}/applications`, { ...base, cvUrl: 'https://k.dev/cv' })).status).toBe(201)
+    for (const r of stalled) r.destroy()
+    await new Promise((r) => setTimeout(r, 200))
+    expect((await client(t.base).post(`/api/jobs/${job.id}/applications`, big)).status).toBe(201)
+    await t.close()
+  })
+
+  it('stops taking files once unpaid applications hold too much', async () => {
+    const t = await startServer({ UNPAID_CV_LIMIT_MB: '10' }, node)
+    const c = client(t.base)
+    await c.post('/api/auth/signup', { name: 'Ada', company: 'Nodeway', email: 'disk@example.com', password: 'correct horse battery' })
+    const job = ((await (await c.post('/api/jobs', { title: 'Designer', company: 'Nodeway', description: 'Design.', location: 'Remote', field: 'design', type: 'full_time', workplace: 'remote', stake: { amount: '5', currency: 'CKB' }, reviewWindowHours: 72, contactRequired: 'email' })).json()) as { job: { id: string } }).job
+    const four = file(Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(4 * 1024 * 1024)]))
+    const send = () => client(t.base).post(`/api/jobs/${job.id}/applications`, { ...base, cvFile: four })
+    expect((await send()).status).toBe(201)
+    expect((await send()).status).toBe(201)
+    expect(await errorOf(await send())).toMatchObject({ status: 429, code: 'rate_limited' })
+    expect((await client(t.base).post(`/api/jobs/${job.id}/applications`, { ...base, cvUrl: 'https://k.dev/cv' })).status).toBe(201)
+    await t.close()
+  })
+})
