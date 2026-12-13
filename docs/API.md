@@ -99,7 +99,7 @@ Any `401` other than a wrong password at log in means the session is gone, and t
 - `termsLocked` is `true` while the stake, review window and contact rule can't change (see below).
 - `responseRate` is the share of finished applications the employer answered before the window ran out, from 0 to 1, or `null` before any finished.
 
-Editing (`PATCH`) is for open jobs only. Once anyone has paid to apply, or holds an unexpired invoice, the stake, review window and contact rule are locked, because applicants agreed to them; changing them answers `409 invalid_state`. Text, field, type and workplace can always change.
+Editing (`PATCH`) is for open jobs only. While anyone's stake is held, or someone holds an unexpired invoice, the stake, review window and contact rule are locked, because those applicants agreed to them; changing them answers `409 invalid_state`. Once every stake is settled (decided, withdrawn, refunded on close), they can change again, so a reopened job can take new terms. Text, field, type and workplace can always change.
 
 Every applicant gets the terms they saw when they applied:
 
