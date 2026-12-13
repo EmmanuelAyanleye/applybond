@@ -11,6 +11,9 @@ function origin(value: string) {
   }
 }
 
+// A server listening on one of these can only be reached from this machine.
+export const isLocalHost = (host: string) => ['127.0.0.1', 'localhost', '::1'].includes(host)
+
 const schema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -52,15 +55,22 @@ const schema = z
         ctx.addIssue({ code: 'custom', path: ['WEB_ORIGIN'], message: 'must use https in production' })
     }
     const production = env.NODE_ENV === 'production'
-    const fiberMode = env.FIBER_MODE ?? (production ? 'off' : 'fake')
+    // The stand-in node and the fixed key are only for a server no one else can reach, so a deployment that
+    // forgets NODE_ENV=production fails to start instead of taking free stakes.
+    const local = isLocalHost(env.HOST)
+    const fiberMode = env.FIBER_MODE ?? (production || !local ? 'off' : 'fake')
     if (env.CHARITY_ADDRESS && !env.CHARITY_ADDRESS.startsWith(env.FIBER_NETWORK === 'testnet' ? 'ckt1' : 'ckb1')) {
       ctx.addIssue({ code: 'custom', path: ['CHARITY_ADDRESS'], message: `must be a ${env.FIBER_NETWORK} address` })
     }
     if (production && fiberMode === 'fake') ctx.addIssue({ code: 'custom', path: ['FIBER_MODE'], message: 'cannot be fake in production' })
+    else if (!local && fiberMode === 'fake')
+      ctx.addIssue({ code: 'custom', path: ['FIBER_MODE'], message: 'can only be fake when HOST is 127.0.0.1, localhost or ::1' })
     if (fiberMode === 'rpc' && !env.FIBER_RPC_URL) ctx.addIssue({ code: 'custom', path: ['FIBER_RPC_URL'], message: 'is required when FIBER_MODE is rpc' })
     let secretKey = env.SECRET_KEY ? keyBytes(env.SECRET_KEY) : null
     if (env.SECRET_KEY && !secretKey) ctx.addIssue({ code: 'custom', path: ['SECRET_KEY'], message: 'must be 32 bytes, as 64 hex characters or 43 base64url characters' })
     if (!env.SECRET_KEY && production) ctx.addIssue({ code: 'custom', path: ['SECRET_KEY'], message: 'is required in production' })
+    else if (!env.SECRET_KEY && !local)
+      ctx.addIssue({ code: 'custom', path: ['SECRET_KEY'], message: 'is required unless HOST is 127.0.0.1, localhost or ::1' })
     // Outside production a fixed key keeps local data readable across restarts. It protects nothing.
     secretKey ??= createHash('sha256').update('applybond development key, never for production').digest()
     const { WEB_ORIGIN: _o, SECRET_KEY: _k, FIBER_MODE: _f, ...rest } = env

@@ -1,5 +1,6 @@
 -- The whole schema behind docs/API.md. Times are milliseconds since 1970 (UTC);
--- amounts are whole shannons (1 CKB = 100,000,000), so sums are exact.
+-- amounts are whole shannons (1 CKB = 100,000,000), so sums are exact. Tables are STRICT, so a fraction of a
+-- shannon or a time written as text is refused instead of stored.
 
 CREATE TABLE employers (
   id TEXT PRIMARY KEY,
@@ -14,7 +15,7 @@ CREATE TABLE employers (
   logo_version INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
-);
+) STRICT;
 
 CREATE TABLE sessions (
   -- SHA-256 of the cookie value, so a leaked database can't be used to log in.
@@ -23,7 +24,7 @@ CREATE TABLE sessions (
   csrf_token TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
-);
+) STRICT;
 CREATE INDEX sessions_by_employer ON sessions (employer_id);
 CREATE INDEX sessions_by_expiry ON sessions (expires_at);
 
@@ -46,7 +47,7 @@ CREATE TABLE jobs (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   closed_at INTEGER
-);
+) STRICT;
 CREATE INDEX jobs_open_newest ON jobs (status, created_at DESC);
 CREATE INDEX jobs_by_owner ON jobs (owner_id, created_at DESC);
 
@@ -81,7 +82,7 @@ CREATE TABLE applications (
     (status = 'spam' AND stake_state = 'settled')
   ),
   CHECK (email IS NOT NULL OR telegram IS NOT NULL)
-);
+) STRICT;
 CREATE INDEX applications_by_job ON applications (job_id, status, created_at DESC);
 -- The watchers look for held stakes past their deadline and unpaid invoices past expiry.
 CREATE INDEX applications_held_deadline ON applications (review_deadline) WHERE status = 'held';
@@ -99,7 +100,7 @@ CREATE TABLE spam_log (
   flagged_at INTEGER NOT NULL,
   forward_tx_hash TEXT,
   forwarded_at INTEGER
-);
+) STRICT;
 CREATE INDEX spam_log_newest ON spam_log (flagged_at DESC);
 CREATE INDEX spam_log_by_job ON spam_log (job_id, flagged_at DESC);
 CREATE INDEX spam_log_waiting ON spam_log (flagged_at) WHERE forward_tx_hash IS NULL;
