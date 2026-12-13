@@ -140,6 +140,13 @@ export async function withLock<T>(id: string, fn: () => Promise<T>): Promise<T> 
 
 export const changed = () => new HttpError(409, 'invalid_state', 'This application changed in the meantime. Refresh to see where it stands.')
 
+// Cancels a held stake's invoice, which sends it back, and says how long Fiber took (for the public stats).
+export async function releaseStake(fiber: Deps['fiber'], paymentHash: string) {
+  const start = performance.now()
+  await fiber.cancelInvoice(paymentHash)
+  return Math.round(performance.now() - start)
+}
+
 // Records a settled spam stake: the application and its public spam-log entry, together or not at all.
 export function recordSpam(db: Db, row: ApplicationRow, reason: string | null, now: number) {
   db.exec('BEGIN IMMEDIATE')
@@ -164,8 +171,10 @@ async function syncUnpaid({ db, fiber }: Pick<Deps, 'db' | 'fiber'>, row: Applic
   const now = Date.now()
   if (status === 'received' && row.job_status === 'closed') {
     // Paid after the job closed: the stake goes straight back.
-    await fiber.cancelInvoice(row.payment_hash)
-    db.prepare("UPDATE applications SET status = 'closed', stake_state = 'refunded', updated_at = ? WHERE id = ? AND status = 'awaiting_stake'").run(now, row.id)
+    const ms = await releaseStake(fiber, row.payment_hash)
+    db.prepare(
+      "UPDATE applications SET status = 'closed', stake_state = 'refunded', refund_ms = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_stake'",
+    ).run(ms, now, row.id)
   } else if (status === 'received') {
     db.prepare(
       "UPDATE applications SET status = 'held', stake_state = 'held', review_deadline = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_stake'",
@@ -182,9 +191,10 @@ async function syncHeld({ db, fiber }: Pick<Deps, 'db' | 'fiber'>, row: Applicat
   if (!closed && (row.review_deadline === null || row.review_deadline > Date.now())) return
   // Only this server holds the secret, so a settled invoice means a spam decision whose reply was lost.
   if ((await fiber.invoiceStatus(row.payment_hash)) === 'paid') return recordSpam(db, row, null, Date.now())
-  await fiber.cancelInvoice(row.payment_hash)
-  db.prepare("UPDATE applications SET status = ?, stake_state = 'refunded', updated_at = ? WHERE id = ? AND status = 'held'").run(
+  const ms = await releaseStake(fiber, row.payment_hash)
+  db.prepare("UPDATE applications SET status = ?, stake_state = 'refunded', refund_ms = ?, updated_at = ? WHERE id = ? AND status = 'held'").run(
     closed ? 'closed' : 'expired',
+    ms,
     Date.now(),
     row.id,
   )

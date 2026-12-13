@@ -7,6 +7,9 @@ beforeAll(async () => {
 })
 afterAll(() => s.close())
 
+// Who /auth/me says is signed in: an employer, or null.
+const signedInAs = async (res: Response) => ((await res.json()) as { employer: { id: string } | null }).employer
+
 let n = 0
 const fresh = () => ({ name: 'Ada Obi', company: 'Nodeway Labs', email: `ada${++n}@example.com`, password: 'correct horse battery' })
 
@@ -57,7 +60,7 @@ describe('sign up', () => {
     const row = s.db.prepare('SELECT password_hash FROM employers WHERE id = ?').get(employer.id) as { password_hash: string }
     expect(row.password_hash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/)
     expect(JSON.stringify(s.db.prepare('SELECT * FROM employers').all())).not.toContain(who.password)
-    expect((await c.get('/api/auth/me')).status).toBe(200)
+    expect(await signedInAs(await c.get('/api/auth/me'))).not.toBeNull()
   })
 
   it('sets an httpOnly, SameSite=Lax session cookie and stores only its hash', async () => {
@@ -98,7 +101,7 @@ describe('log in and out', () => {
     const c = client(s.base)
     const res = await c.post('/api/auth/login', { email: who.email.toUpperCase(), password: who.password })
     expect(res.status).toBe(200)
-    expect((await c.get('/api/auth/me')).status).toBe(200)
+    expect(await signedInAs(await c.get('/api/auth/me'))).not.toBeNull()
   })
 
   it('gives the same answer for a wrong password and an unknown email', async () => {
@@ -115,27 +118,32 @@ describe('log in and out', () => {
     await c.post('/api/auth/login', { email: who.email, password: who.password })
     expect(c.cookies.get('ab_session')).not.toBe(before)
     const old = await fetch(`${s.base}/api/auth/me`, { headers: { Cookie: `ab_session=${before}` } })
-    expect(old.status).toBe(401)
+    expect(await signedInAs(old)).toBeNull()
   })
 
   it('logs out for good: the old cookie no longer works', async () => {
     const { c } = await signedUp()
     const stolen = c.cookies.get('ab_session')!
     expect((await c.post('/api/auth/logout')).status).toBe(204)
-    expect(await errorOf(await c.get('/api/auth/me'))).toMatchObject({ status: 401, code: 'unauthorized' })
+    expect(await signedInAs(await c.get('/api/auth/me'))).toBeNull()
     const replay = await fetch(`${s.base}/api/auth/me`, { headers: { Cookie: `ab_session=${stolen}` } })
-    expect(replay.status).toBe(401)
+    expect(await signedInAs(replay)).toBeNull()
   })
 
   it('refuses an expired session', async () => {
     const { c } = await signedUp()
     s.db.prepare('UPDATE sessions SET expires_at = ?').run(Date.now() - 1)
-    expect((await c.get('/api/auth/me')).status).toBe(401)
+    expect(await signedInAs(await c.get('/api/auth/me'))).toBeNull()
+    expect((await c.get('/api/employer/jobs')).status).toBe(401)
   })
 
-  it('answers 401 for a missing or made-up session', async () => {
-    expect((await fetch(`${s.base}/api/auth/me`)).status).toBe(401)
-    expect((await fetch(`${s.base}/api/auth/me`, { headers: { Cookie: 'ab_session=made-up' } })).status).toBe(401)
+  it('answers no employer for a missing or made-up session, without an error', async () => {
+    const res = await fetch(`${s.base}/api/auth/me`)
+    expect(res.status).toBe(200)
+    expect(await signedInAs(res)).toBeNull()
+    expect(await signedInAs(await fetch(`${s.base}/api/auth/me`, { headers: { Cookie: 'ab_session=made-up' } }))).toBeNull()
+    // Routes that need a session still refuse.
+    expect((await fetch(`${s.base}/api/employer/jobs`, { headers: { Cookie: 'ab_session=made-up' } })).status).toBe(401)
   })
 
   it('limits failed log-ins per email', async () => {
@@ -177,7 +185,9 @@ describe('log in and out', () => {
   })
 
   it('treats a cookie it never wrote as no cookie, instead of crashing', async () => {
-    expect((await fetch(`${s.base}/api/auth/me`, { headers: { Cookie: 'ab_session=%E0%A4' } })).status).toBe(401)
+    const me = await fetch(`${s.base}/api/auth/me`, { headers: { Cookie: 'ab_session=%E0%A4' } })
+    expect(me.status).toBe(200)
+    expect(await me.json()).toEqual({ employer: null })
     const csrf = await fetch(`${s.base}/api/auth/csrf`, { headers: { Cookie: 'ab_csrf=%E0' } })
     expect(csrf.status).toBe(200)
     expect(csrf.headers.getSetCookie().join(';')).toMatch(/ab_csrf=/)
@@ -205,8 +215,8 @@ describe('password change', () => {
     const other = client(s.base)
     await other.post('/api/auth/login', { email: who.email, password: who.password })
     expect((await c.post('/api/auth/password', { currentPassword: who.password, newPassword: 'brand new pass 1' })).status).toBe(204)
-    expect((await c.get('/api/auth/me')).status).toBe(200)
-    expect((await other.get('/api/auth/me')).status).toBe(401)
+    expect(await signedInAs(await c.get('/api/auth/me'))).not.toBeNull()
+    expect(await signedInAs(await other.get('/api/auth/me'))).toBeNull()
     expect((await client(s.base).post('/api/auth/login', { email: who.email, password: who.password })).status).toBe(401)
     expect((await client(s.base).post('/api/auth/login', { email: who.email, password: 'brand new pass 1' })).status).toBe(200)
   })

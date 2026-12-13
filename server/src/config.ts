@@ -31,6 +31,12 @@ const schema = z
     FIBER_MODE: z.enum(['off', 'fake']).optional(),
     // 32 random bytes as hex or base64url. Encrypts the hold-invoice secrets.
     SECRET_KEY: z.string().optional(),
+    // Where spam stakes are forwarded, shown on the public transparency page. Unset until it's published.
+    CHARITY_ADDRESS: z
+      .string()
+      .trim()
+      .regex(/^(ckt|ckb)1[02-9ac-hj-np-z]{20,300}$/, 'must be a CKB address (ckt1… on testnet, ckb1… on mainnet)')
+      .optional(),
   })
   .transform((env, ctx) => {
     const raw = env.WEB_ORIGIN ?? (env.NODE_ENV === 'production' ? '' : 'http://localhost:5173')
@@ -51,6 +57,9 @@ const schema = z
     // forgets NODE_ENV=production fails to start instead of taking free stakes.
     const local = isLocalHost(env.HOST)
     const fiberMode = env.FIBER_MODE ?? (production || !local ? 'off' : 'fake')
+    if (env.CHARITY_ADDRESS && !env.CHARITY_ADDRESS.startsWith(env.FIBER_NETWORK === 'testnet' ? 'ckt1' : 'ckb1')) {
+      ctx.addIssue({ code: 'custom', path: ['CHARITY_ADDRESS'], message: `must be a ${env.FIBER_NETWORK} address` })
+    }
     if (production && fiberMode === 'fake') ctx.addIssue({ code: 'custom', path: ['FIBER_MODE'], message: 'cannot be fake in production' })
     else if (!local && fiberMode === 'fake')
       ctx.addIssue({ code: 'custom', path: ['FIBER_MODE'], message: 'can only be fake when HOST is 127.0.0.1, localhost or ::1' })
