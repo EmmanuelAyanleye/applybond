@@ -20,19 +20,29 @@ export const noStore: RequestHandler = (_req, res, next) => {
 const ALLOWED_METHODS = 'GET, POST, PATCH'
 const ALLOWED_HEADERS = 'Content-Type, X-CSRF-Token, X-Tracking-Token'
 
-// Only our own site may call the API from a browser with cookies. Writes from any other origin are refused
-// outright, on top of what CORS and SameSite cookies already block.
-export function cors(config: Config): RequestHandler {
+// Only our own site may call the API from a browser with cookies. Its CORS headers go on every answer, a 429
+// included, so the site can read why it was refused.
+export function corsHeaders(config: Config): RequestHandler {
   const allowed = new Set(config.WEB_ORIGINS)
   return (req, res, next) => {
-    const origin = req.headers.origin
     res.vary('Origin')
-    if (origin === undefined) return next()
-    const ok = allowed.has(origin)
-    if (ok) {
+    const origin = req.headers.origin
+    if (origin !== undefined && allowed.has(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin)
       res.setHeader('Access-Control-Allow-Credentials', 'true')
     }
+    next()
+  }
+}
+
+// Runs after the rate limits, so preflights count against the budget. Writes from any other origin are refused
+// outright, on top of what CORS and SameSite cookies already block.
+export function originCheck(config: Config): RequestHandler {
+  const allowed = new Set(config.WEB_ORIGINS)
+  return (req, res, next) => {
+    const origin = req.headers.origin
+    if (origin === undefined) return next()
+    const ok = allowed.has(origin)
     if (req.method === 'OPTIONS') {
       if (!ok) return next(forbidden('This site is not allowed to call the ApplyBond API.'))
       res.setHeader('Access-Control-Allow-Methods', ALLOWED_METHODS)
