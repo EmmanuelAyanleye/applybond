@@ -110,6 +110,15 @@ describe('posting', () => {
     const { c } = await employer()
     expect(await errorOf(await c.post('/api/jobs', body(change)))).toEqual({ status: 400, code: 'bad_request', message })
   })
+
+  it.each([
+    ['a title starting with NUL', { title: '\u0000Frontend developer' }],
+    ['a NUL inside the description', { description: 'Line one\u0000 hidden rest' }],
+  ])('refuses %s instead of cutting it short', async (_, change) => {
+    const { c } = await employer()
+    const res = await c.post('/api/jobs', body(change))
+    expect(await errorOf(res)).toMatchObject({ status: 400, code: 'bad_request', message: expect.stringMatching(/hidden control character/) })
+  })
 })
 
 describe('viewing', () => {
