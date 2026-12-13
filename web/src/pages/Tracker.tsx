@@ -8,7 +8,8 @@ import { InvoicePanel } from '../components/apply/InvoicePanel'
 import { Button, ButtonLink } from '../components/ui/Button'
 import { Modal } from '../components/ui/Modal'
 import { StakeLockCard } from '../components/ui/StakeLockCard'
-import { StakeStatus, type StakeState } from '../components/ui/StakeStatus'
+import { ShortLink } from '../components/apply/ShortLink'
+import type { StakeState } from '../components/ui/StakeStatus'
 import { cn } from '../lib/cn'
 import { formatAgo, formatMoney } from '../lib/format'
 import { forgetApplication, getSaved, tokenFromHash } from '../lib/myApplications'
@@ -33,6 +34,30 @@ const headlines: Record<ApplicationStatus, { title: string; body: string }> = {
 // A status this version doesn't know (a newer server) gets a neutral line instead of a crash.
 const headline = (status: ApplicationStatus) =>
   headlines[status] ?? { title: 'Application updated', body: 'Its status changed. Refresh this page to see the latest.' }
+
+// The employer's decision, or where the application stands, so it's clear at a glance. The stake card below says
+// what happened to the money.
+const decisions: Record<ApplicationStatus, { label: string; className: string }> = {
+  awaiting_stake: { label: 'Waiting for your stake', className: 'bg-chain-subtle text-chain' },
+  held: { label: 'Under review', className: 'bg-held text-held-ink' },
+  accepted: { label: 'Accepted', className: 'bg-refunded text-refunded-ink' },
+  rejected: { label: 'Rejected', className: 'bg-raised text-ink ring-1 ring-line-strong' },
+  withdrawn: { label: 'Withdrawn', className: 'bg-raised text-muted ring-1 ring-line' },
+  closed: { label: 'Job closed', className: 'bg-raised text-muted ring-1 ring-line' },
+  expired: { label: 'No reply in time', className: 'bg-raised text-muted ring-1 ring-line' },
+  spam: { label: 'Marked as spam', className: 'bg-spam text-spam-ink' },
+  abandoned: { label: 'Stake never paid', className: 'bg-raised text-muted ring-1 ring-line' },
+}
+
+function DecisionBadge({ status }: { status: ApplicationStatus }) {
+  const d = decisions[status] ?? { label: 'Updated', className: 'bg-raised text-muted ring-1 ring-line' }
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-small font-semibold whitespace-nowrap', d.className)}>
+      <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+      {d.label}
+    </span>
+  )
+}
 
 const stakeState = (a: Application): StakeState =>
   a.stake.state === 'held' ? 'held' : a.stake.state === 'settled' ? 'spam' : a.stake.state === 'refunded' ? 'refunded' : 'pending'
@@ -100,7 +125,7 @@ function TrackerView({ applicationId, token }: { applicationId: string; token: s
         <>
           <header className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center gap-3">
-              <StakeStatus state={stakeState(app)} />
+              <DecisionBadge status={app.status} />
               <span className="mono-label text-muted">Application {app.id}</span>
             </div>
             <h1 className="font-display text-h1 font-bold sm:text-section">{headline(app.status).title}</h1>
@@ -147,6 +172,12 @@ function TrackerView({ applicationId, token }: { applicationId: string; token: s
           )}
 
           <Timeline app={app} />
+
+          <div className="flex min-w-0 flex-col items-start gap-3 rounded-lg border border-line p-6">
+            <span className="mono-label text-muted">Your private tracking link</span>
+            <p className="text-small text-muted">Anyone with this link can see this application. Keep it to yourself.</p>
+            <ShortLink applicationId={app.id} token={token} />
+          </div>
 
           {app.status === 'held' && (
             <div className="flex flex-col items-start gap-3 rounded-lg border border-line p-6">

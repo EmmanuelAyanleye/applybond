@@ -199,6 +199,9 @@ export type ApiClient = {
   withdraw(applicationId: string, trackingToken: string): Promise<Application>
   // Testnet only: our own node pays this applicant's stake. The application turns held once Fiber reports it.
   testnetPay(applicationId: string, trackingToken: string): Promise<void>
+  // A short code that stands for the tracking link. As private as the long link.
+  createShortLink(applicationId: string, trackingToken: string): Promise<{ code: string }>
+  openShortLink(code: string): Promise<{ applicationId: string; trackingToken: string }>
 
   listApplications(jobId: string, status?: ApplicationStatus): Promise<Application[]>
   decide(applicationId: string, decision: Decision, reason?: string): Promise<Application>

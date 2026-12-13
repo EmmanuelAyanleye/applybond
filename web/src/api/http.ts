@@ -150,6 +150,9 @@ export function createHttpApi(): ApiClient {
       await request('POST', `/applications/${enc(id)}/testnet-pay`, { headers: tracking(token) })
     },
 
+    createShortLink: (id, token) => request('POST', `/applications/${enc(id)}/short-link`, { headers: tracking(token) }),
+    openShortLink: (code) => request('GET', `/short-links/${enc(code)}`),
+
     listApplications: async (jobId, status) => {
       const query = status ? `?status=${enc(status)}` : ''
       return (await request<{ applications: ApiClientApplication[] }>('GET', `/jobs/${enc(jobId)}/applications${query}`))

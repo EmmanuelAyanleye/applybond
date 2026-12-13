@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { migrate, openDb, type Db } from '../src/db/index.ts'
 
 // Every migration file, in the order they run.
-const ALL = ['001_initial.sql', '002_session_csrf.sql', '003_application_window.sql', '004_refund_time.sql', '005_charity_forwards.sql', '006_notifications.sql']
+const ALL = ['001_initial.sql', '002_session_csrf.sql', '003_application_window.sql', '004_refund_time.sql', '005_charity_forwards.sql', '006_notifications.sql', '007_short_links.sql']
 
 let db: Db
 beforeEach(() => {
@@ -79,7 +79,7 @@ describe('migrations', () => {
     const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[]).map(
       (t) => t.name,
     )
-    expect(tables).toEqual(['applications', 'charity_forwards', 'employers', 'jobs', 'schema_migrations', 'sessions', 'spam_log'])
+    expect(tables).toEqual(['applications', 'charity_forwards', 'employers', 'jobs', 'schema_migrations', 'sessions', 'short_links', 'spam_log'])
   })
 
   it('runs each migration once', () => {
