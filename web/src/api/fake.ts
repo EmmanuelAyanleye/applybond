@@ -678,7 +678,7 @@ export function createFakeApi(): ApiClient {
       const links = (db().shortLinks ??= {})
       const found = Object.entries(links).find(([, l]) => l.applicationId === applicationId)
       if (found) return { code: found[0] }
-      const code = randomHex(6)
+      const code = randomHex(3)
       links[code] = { applicationId, token }
       save()
       return { code }

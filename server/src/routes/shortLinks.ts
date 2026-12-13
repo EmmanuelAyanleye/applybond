@@ -7,7 +7,10 @@ import { decrypt, encrypt } from '../secrets.ts'
 import { trackedApplication } from './applications.ts'
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
-const LENGTH = 12
+const LENGTH = 6
+// Wrong guesses allowed per hour across the whole site. Real links always open; only misses are refused past it,
+// so 34 billion possible codes stay out of reach even for someone guessing from many machines.
+const MISSES_PER_HOUR = 600
 const newCode = () => Array.from({ length: LENGTH }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')
 const missing = () => notFound('That short link does not exist.')
 
@@ -16,6 +19,16 @@ const missing = () => notFound('That short link does not exist.')
 export function shortLinkRoutes(deps: Deps) {
   const { db, config } = deps
   const router = Router()
+  let misses = 0
+  let windowStart = Date.now()
+  const miss = () => {
+    if (Date.now() - windowStart > 60 * 60_000) {
+      windowStart = Date.now()
+      misses = 0
+    }
+    if (++misses > MISSES_PER_HOUR) throw new HttpError(429, 'rate_limited', 'Too many unknown links have been tried. Try again later.')
+    return missing()
+  }
   const lookups = rateLimit({
     windowMs: 60_000,
     limit: 30,
@@ -44,11 +57,11 @@ export function shortLinkRoutes(deps: Deps) {
 
   router.get('/short-links/:code', lookups, (req, res) => {
     const code = String(req.params.code ?? '')
-    if (!new RegExp(`^[${ALPHABET}]{${LENGTH}}$`).test(code)) throw missing()
+    if (!new RegExp(`^[${ALPHABET}]{${LENGTH}}$`).test(code)) throw miss()
     const row = db.prepare('SELECT application_id, token_enc FROM short_links WHERE code = ?').get(code) as
       | { application_id: string; token_enc: string }
       | undefined
-    if (!row) throw missing()
+    if (!row) throw miss()
     res.json({ applicationId: row.application_id, trackingToken: decrypt(config.SECRET_KEY, row.token_enc).toString() })
   })
   return router
