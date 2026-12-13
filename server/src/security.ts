@@ -1,3 +1,5 @@
+import { timingSafeEqual } from 'node:crypto'
+import { isIP } from 'node:net'
 import type { RequestHandler } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import helmet from 'helmet'
@@ -52,6 +54,22 @@ export function originCheck(config: Config): RequestHandler {
     }
     if (!ok && req.method !== 'GET' && req.method !== 'HEAD') {
       return next(forbidden('This site is not allowed to call the ApplyBond API.'))
+    }
+    next()
+  }
+}
+
+// Requests through the web host arrive from the host's address. When they carry the shared secret, the visitor's
+// own address (which the host sets itself and won't take from the visitor) is used for rate limits instead.
+// Anyone else sending these headers is keyed on their real address as usual.
+export function visitorIp(config: Config): RequestHandler {
+  const secret = config.PROXY_SECRET ? Buffer.from(config.PROXY_SECRET) : null
+  return (req, _res, next) => {
+    const given = req.get('x-applybond-proxy')
+    const visitor = req.get('x-real-ip')?.trim()
+    if (secret && given && visitor && isIP(visitor)) {
+      const sent = Buffer.from(given)
+      if (sent.length === secret.length && timingSafeEqual(sent, secret)) Object.defineProperty(req, 'ip', { value: visitor, configurable: true })
     }
     next()
   }

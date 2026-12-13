@@ -33,9 +33,13 @@ export function testnetPayRoutes(deps: Deps) {
     try {
       const { invoice } = db.prepare('SELECT invoice FROM applications WHERE id = ?').get(row.id) as { invoice: string }
       await testnetPayer.pay(invoice)
-    } finally {
-      setTimeout(() => paying.delete(row.id), 60_000).unref()
+    } catch (err) {
+      // A failed payment can be tried again straight away.
+      paying.delete(row.id)
+      throw err
     }
+    // A sent payment takes a few seconds to show as held, so repeat clicks meanwhile are answered without paying twice.
+    setTimeout(() => paying.delete(row.id), 60_000).unref()
     res.status(202).json({ status: 'paying' })
   })
   return router

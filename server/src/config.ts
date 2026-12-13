@@ -22,6 +22,9 @@ const schema = z
     DATABASE_PATH: z.string().min(1).default('data/applybond.db'),
     WEB_ORIGIN: z.string().optional(),
     TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+    // Shared with the web host (Vercel), which sends it with the visitor's IP. Without it every visitor coming
+    // through that host would share one rate limit.
+    PROXY_SECRET: z.string().min(32, 'must be at least 32 characters').optional(),
     FIBER_NETWORK: z.enum(['testnet', 'mainnet']).default('testnet'),
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(300),
     WRITE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(30),
