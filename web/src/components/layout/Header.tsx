@@ -7,6 +7,7 @@ import { ButtonLink } from '../ui/Button'
 import { employerLinks } from '../../lib/employer'
 import { AccountMenu } from './AccountMenu'
 import { HashLink } from './HashLink'
+import { NotificationBell } from './NotificationBell'
 import { Logo } from '../ui/Logo'
 import { NodeStatus } from '../ui/NodeStatus'
 
@@ -86,9 +87,13 @@ export function Header() {
               </ButtonLink>
             </span>
           )}
-          <ButtonLink to="/dashboard/jobs/new" size="sm" onClick={close}>
-            Post a job
-          </ButtonLink>
+          {/* On the narrowest phones a signed-in employer finds Post a job in the menu, making room for the bell. */}
+          <span className={cn(signedIn && 'max-[359px]:hidden')}>
+            <ButtonLink to="/dashboard/jobs/new" size="sm" onClick={close}>
+              Post a job
+            </ButtonLink>
+          </span>
+          {signedIn && <NotificationBell />}
           {signedIn && (
             <span className="hidden sm:block">
               <AccountMenu />

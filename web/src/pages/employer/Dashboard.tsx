@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { api } from '../../api'
 import { useAuth } from '../../api/auth'
 import { errorMessage } from '../../api/errors'
 import type { Job } from '../../api/types'
 import { useQuery } from '../../api/useQuery'
+import { NOTIFICATIONS_ARRIVED, NOTIFICATIONS_CHANGED } from '../../api/useNotifications'
 import { ResponseRate } from '../../components/jobs/ResponseRate'
 import { Button, ButtonLink } from '../../components/ui/Button'
 import { CompanyLogo } from '../../components/ui/CompanyLogo'
@@ -34,6 +35,16 @@ export function Dashboard() {
   const location = useLocation()
   const landed = (location.state as { notice?: { id: string; title: string } } | null)?.notice
   const { data: rows, error, loading, reload } = useQuery(loadDashboard, [employer?.id])
+
+  // The "new" badges follow the bell: new arrivals show here too, and opening the bell or a review page clears them.
+  useEffect(() => {
+    window.addEventListener(NOTIFICATIONS_CHANGED, reload)
+    window.addEventListener(NOTIFICATIONS_ARRIVED, reload)
+    return () => {
+      window.removeEventListener(NOTIFICATIONS_CHANGED, reload)
+      window.removeEventListener(NOTIFICATIONS_ARRIVED, reload)
+    }
+  }, [reload])
   const [closing, setClosing] = useState<Row | null>(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -56,10 +67,10 @@ export function Dashboard() {
     setBusy(true)
     setCloseError(null)
     try {
-      const { refunded } = await api.closeJob(closing.id)
-      setNotice(
-        `${closing.title} is closed. ${refunded === 0 ? 'No stakes were held.' : `${refunded} ${refunded === 1 ? 'stake was' : 'stakes were'} refunded.`}`,
-      )
+      const { refunded, pending = 0 } = await api.closeJob(closing.id)
+      const returned = refunded === 0 && !pending ? 'No stakes were held.' : `${refunded} ${refunded === 1 ? 'stake was' : 'stakes were'} refunded.`
+      const later = pending ? ` ${pending} more ${pending === 1 ? 'is' : 'are'} on the way back as soon as the Fiber node answers.` : ''
+      setNotice(`${closing.title} is closed. ${returned}${later}`)
       setClosing(null)
       reload()
     } catch (err) {
@@ -159,6 +170,16 @@ export function Dashboard() {
                     <span className="mono-label text-muted">
                       {r.status === 'open' ? `Posted ${formatAgo(r.createdAt, now)}` : 'Closed'}
                     </span>
+                    {(r.newApplications ?? 0) > 0 && (
+                      <Link
+                        to={`/dashboard/jobs/${encodeURIComponent(r.id)}`}
+                        className="mono-label inline-flex items-center gap-1.5 rounded-full border border-line-brand bg-brand-subtle/40 px-2 py-0.5 text-brand-ink transition hover:bg-brand-subtle"
+                      >
+                        <span className="size-1.5 rounded-full bg-brand shadow-glow-sm" aria-hidden="true" />
+                        {r.newApplications} new
+                        <span className="sr-only"> {r.newApplications === 1 ? 'application' : 'applications'}, review them</span>
+                      </Link>
+                    )}
                   </div>
                   <h2 className="font-display text-h3 font-medium text-ink">
                     <Link to={`/jobs/${encodeURIComponent(r.id)}`} className="hover:text-brand-ink">
