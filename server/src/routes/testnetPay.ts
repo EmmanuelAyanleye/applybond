@@ -1,5 +1,6 @@
+import { createHmac } from 'node:crypto'
 import { Router } from 'express'
-import { rateLimit } from 'express-rate-limit'
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit'
 import type { Deps } from '../app.ts'
 import { HttpError, notFound } from '../errors.ts'
 import { trackedApplication } from './applications.ts'
@@ -29,13 +30,27 @@ export function testnetPayRoutes(deps: Deps) {
       res.status(202).json({ status: 'paying' })
       return
     }
+    // Stakes stay locked until the employer decides, so each visitor only gets a few held at once from our node,
+    // and one person can't tie up its whole balance. Visitors are stored as a keyed hash, never their address.
+    const visitor = createHmac('sha256', config.SECRET_KEY).update(ipKeyGenerator(req.ip ?? '')).digest('base64url').slice(0, 22)
+    const { held } = db
+      .prepare("SELECT count(*) AS held FROM applications WHERE testnet_payer = ? AND status IN ('awaiting_stake', 'held') AND id != ?")
+      .get(visitor, row.id) as { held: number }
+    if (held >= config.TESTNET_PAY_HELD_PER_VISITOR)
+      throw new HttpError(
+        429,
+        'rate_limited',
+        `Our testnet node is already holding ${held} stakes for you. It can pay another once an employer decides on one, or you withdraw one.`,
+      )
     paying.add(row.id)
+    db.prepare('UPDATE applications SET testnet_payer = ? WHERE id = ?').run(visitor, row.id)
     try {
       const { invoice } = db.prepare('SELECT invoice FROM applications WHERE id = ?').get(row.id) as { invoice: string }
       await testnetPayer.pay(invoice)
     } catch (err) {
-      // A failed payment can be tried again straight away.
+      // A failed payment can be tried again straight away, and doesn't count against the visitor.
       paying.delete(row.id)
+      db.prepare('UPDATE applications SET testnet_payer = NULL WHERE id = ?').run(row.id)
       throw err
     }
     // A sent payment takes a few seconds to show as held, so repeat clicks meanwhile are answered without paying twice.

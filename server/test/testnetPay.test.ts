@@ -99,6 +99,26 @@ describe('paying a stake from our testnet node', () => {
     node.close()
   })
 
+  it('holds only a few stakes at once for each visitor, and a failed payment does not count', async () => {
+    let fail = false
+    const flaky = { pay: async () => { if (fail) throw new Error('node refused') } }
+    const t = await startServer({ TESTNET_PAY_LIMIT_PER_HOUR: '1000', TESTNET_PAY_HELD_PER_VISITOR: '2' }, fakeFiber('testnet'), flaky)
+    const [a, b, c] = [await applied('5', t.base), await applied('5', t.base), await applied('5', t.base)]
+    fail = true
+    expect((await pay(t.base, a.application.id, a.trackingToken)).status).toBe(500)
+    fail = false
+    expect((await pay(t.base, a.application.id, a.trackingToken)).status).toBe(202)
+    expect((await pay(t.base, b.application.id, b.trackingToken)).status).toBe(202)
+    expect(await errorOf(await pay(t.base, c.application.id, c.trackingToken))).toMatchObject({ status: 429, message: expect.stringMatching(/already holding 2 stakes for you/) })
+    // Once one is settled, the node can pay another.
+    t.db.prepare("UPDATE applications SET status = 'rejected', stake_state = 'refunded' WHERE id = ?").run(a.application.id)
+    expect((await pay(t.base, c.application.id, c.trackingToken)).status).toBe(202)
+    const stored = t.db.prepare('SELECT DISTINCT testnet_payer AS v FROM applications WHERE testnet_payer IS NOT NULL').all() as { v: string }[]
+    expect(stored).toHaveLength(1)
+    expect(stored[0]!.v).not.toContain('127.0.0.1')
+    await t.close()
+  })
+
   it('is refused on mainnet', () => {
     expect(() => loadConfig({ NODE_ENV: 'test', FIBER_NETWORK: 'mainnet', TESTNET_PAYER_RPC_URL: 'http://127.0.0.1:8237' })).toThrow(/TESTNET_PAYER_RPC_URL: is only allowed on testnet/)
   })

@@ -118,7 +118,7 @@ Closing a job stops new applications at once, then cancels every held stake on i
 | `GET /applications/:id` | `X-Tracking-Token` | | `{ application }` |
 | `POST /applications/:id/withdraw` | `X-Tracking-Token` | | `{ application }` |
 | `GET /applications/:id/cv` | employer (the job's owner) | | The uploaded CV as an attachment, once the stake is paid. `404` otherwise |
-| `POST /applications/:id/testnet-pay` | `X-Tracking-Token` | | `202 { status: "paying" }`. Testnet only: our node pays this stake. `400` above `maxStake`, `409` if it isn't waiting for payment, `429` past the hourly limit |
+| `POST /applications/:id/testnet-pay` | `X-Tracking-Token` | | `202 { status: "paying" }`. Testnet only: our node pays this stake. `400` above `maxStake`, `409` if it isn't waiting for payment, `429` past the hourly limit or while the node already holds `TESTNET_PAY_HELD_PER_VISITOR` (3) unsettled stakes for this visitor |
 
 Applying creates the application as `awaiting_stake` and a Fiber hold invoice for the job's stake: `invoice` = `{ invoice, paymentHash, expiresAt }`. Invoices last 30 minutes. An unpaid one then becomes `abandoned`, and the server is the only one to decide that: clients must not conclude it from their own clock. The application only reaches the employer once the invoice is paid and the stake is `held`. Withdrawing is allowed only while it's `held`, and cancels the invoice.
 

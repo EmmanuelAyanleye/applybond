@@ -56,6 +56,8 @@ const schema = z
     TESTNET_PAYER_RPC_URL: z.url({ protocol: /^https?$/, error: 'must be an http(s) URL, like http://127.0.0.1:8237' }).optional(),
     TESTNET_PAY_MAX_CKB: z.coerce.number().int().min(1).max(1000).default(20),
     TESTNET_PAY_LIMIT_PER_HOUR: z.coerce.number().int().min(1).default(10),
+    // Stakes our node has paid that can be held at once for one visitor.
+    TESTNET_PAY_HELD_PER_VISITOR: z.coerce.number().int().min(1).default(3),
   })
   .transform((env, ctx) => {
     const raw = env.WEB_ORIGIN ?? (env.NODE_ENV === 'production' ? '' : 'http://localhost:5173')
