@@ -74,6 +74,24 @@ This runs the real server code (`FIBER_MODE=rpc`) against the board node and pay
 
 The node reports an invoice's new status a moment after the call that changed it, so the check waits up to 30 seconds for it.
 
+## Watchers and the charity forwarder
+
+```bash
+cd server && node ../fiber/check-watchers.ts
+```
+
+This needs the forwarder wallet too: a key in `../fiber-testnet/forwarder/key`, funded from the faucet. The check marks a 61 CKB stake as spam, so that much goes to the charity stand-in. Results on CKB testnet, 12 Dec 2026:
+
+| Check | Result |
+| --- | --- |
+| A paid invoice becomes a held stake with only the watcher running | PASS |
+| Expiry: a hold past its deadline is cancelled, every shannon back | PASS |
+| Abandoned: a lapsed unpaid invoice is cancelled on the node | PASS |
+| Charity: the settled stake goes on chain to the charity address, exactly 61 CKB | PASS: [`0xb9bdd723…438a`](https://testnet.explorer.nervos.org/transaction/0xb9bdd723b30d1fbb82fbe6f7f56cde41ac522e3d9d3d96e7abd2c840d206438a) |
+| The public spam log shows that transfer hash | PASS |
+
+The testnet charity address is a stand-in the team holds: `ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqgr5e0alqkhpm9duzx6xzdy89a2ezj5l3gdve3yq`. A real charity that accepts CKB has to be chosen before mainnet.
+
 ## What the server's Fiber client must do
 
 These came out of running the check, and the real client (`server/src/fiberRpc.ts`) follows them:

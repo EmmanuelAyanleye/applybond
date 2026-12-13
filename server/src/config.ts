@@ -39,6 +39,12 @@ const schema = z
       .trim()
       .regex(/^(ckt|ckb)1[02-9ac-hj-np-z]{20,300}$/, 'must be a CKB address (ckt1… on testnet, ckb1… on mainnet)')
       .optional(),
+    // The private key of the wallet that pays spam stakes on to CHARITY_ADDRESS. Without it they wait.
+    FORWARDER_KEY: z.string().optional(),
+    // A CKB node's JSON-RPC, for the forwarder. Defaults to the public node for FIBER_NETWORK.
+    CKB_RPC_URL: z.url({ protocol: /^https$/, error: 'must be an https URL' }).optional(),
+    // CKB can't send less than the cell that holds it (61 CKB for a plain address), so stakes are batched.
+    FORWARD_MIN_CKB: z.coerce.number().int().min(61).max(100_000).default(61),
   })
   .transform((env, ctx) => {
     const raw = env.WEB_ORIGIN ?? (env.NODE_ENV === 'production' ? '' : 'http://localhost:5173')
@@ -66,6 +72,10 @@ const schema = z
     else if (!local && fiberMode === 'fake')
       ctx.addIssue({ code: 'custom', path: ['FIBER_MODE'], message: 'can only be fake when HOST is 127.0.0.1, localhost or ::1' })
     if (fiberMode === 'rpc' && !env.FIBER_RPC_URL) ctx.addIssue({ code: 'custom', path: ['FIBER_RPC_URL'], message: 'is required when FIBER_MODE is rpc' })
+    const rawForwarderKey = env.FORWARDER_KEY?.trim().replace(/^0x/i, '')
+    const forwarderKey = rawForwarderKey && /^[0-9a-f]{64}$/i.test(rawForwarderKey) ? Buffer.from(rawForwarderKey, 'hex') : null
+    if (env.FORWARDER_KEY && !forwarderKey) ctx.addIssue({ code: 'custom', path: ['FORWARDER_KEY'], message: 'must be a 32-byte private key as 64 hex characters' })
+    if (env.FORWARDER_KEY && !env.CHARITY_ADDRESS) ctx.addIssue({ code: 'custom', path: ['FORWARDER_KEY'], message: 'needs CHARITY_ADDRESS to send to' })
     let secretKey = env.SECRET_KEY ? keyBytes(env.SECRET_KEY) : null
     if (env.SECRET_KEY && !secretKey) ctx.addIssue({ code: 'custom', path: ['SECRET_KEY'], message: 'must be 32 bytes, as 64 hex characters or 43 base64url characters' })
     if (!env.SECRET_KEY && production) ctx.addIssue({ code: 'custom', path: ['SECRET_KEY'], message: 'is required in production' })
@@ -73,8 +83,15 @@ const schema = z
       ctx.addIssue({ code: 'custom', path: ['SECRET_KEY'], message: 'is required unless HOST is 127.0.0.1, localhost or ::1' })
     // Outside production a fixed key keeps local data readable across restarts. It protects nothing.
     secretKey ??= createHash('sha256').update('applybond development key, never for production').digest()
-    const { WEB_ORIGIN: _o, SECRET_KEY: _k, FIBER_MODE: _f, ...rest } = env
-    return { ...rest, WEB_ORIGINS: origins, FIBER_MODE: fiberMode, SECRET_KEY: secretKey }
+    const { WEB_ORIGIN: _o, SECRET_KEY: _k, FIBER_MODE: _f, FORWARDER_KEY: _w, ...rest } = env
+    return {
+      ...rest,
+      WEB_ORIGINS: origins,
+      FIBER_MODE: fiberMode,
+      SECRET_KEY: secretKey,
+      FORWARDER_KEY: forwarderKey ? `0x${forwarderKey.toString('hex')}` : null,
+      CKB_RPC_URL: env.CKB_RPC_URL ?? (env.FIBER_NETWORK === 'testnet' ? 'https://testnet.ckb.dev/' : 'https://mainnet.ckb.dev/'),
+    }
   })
 
 function keyBytes(value: string) {
