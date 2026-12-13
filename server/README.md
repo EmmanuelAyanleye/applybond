@@ -48,8 +48,8 @@ Every setting is checked at start-up. Anything wrong stops the server with a lis
 
 Every request to `/api` passes through, in order:
 1. security headers, and `Cache-Control: no-store`
-2. the origin check
-3. rate limits (all requests, then writes)
+2. rate limits (all requests, then writes), so preflights count too
+3. the origin check
 4. a JSON-only check on writes
 5. a 64 kB body limit
 6. the route
@@ -59,7 +59,7 @@ Every request to `/api` passes through, in order:
 
 SQLite through `node:sqlite`, in WAL mode with foreign keys on. Migrations live in `src/db/migrations` as `NNN_name.sql`. They run in order at start-up, each in a transaction. A merged migration is never edited: changes go in a new file.
 
-Amounts are stored as whole shannons (1 CKB = 100,000,000) and times as milliseconds since 1970, so sums and comparisons are exact. The API turns them into decimal strings and ISO dates. The schema also refuses impossible states on its own: a stake held without a review deadline, a rejected application whose stake wasn't refunded, a currency other than CKB.
+Amounts are stored as whole shannons (1 CKB = 100,000,000) and times as milliseconds since 1970, so sums and comparisons are exact. The API turns them into decimal strings and ISO dates. The schema also refuses impossible data on its own: a stake held without a review deadline, a rejected application whose stake wasn't refunded, a currency other than CKB. Tables are `STRICT`, so a fraction of a shannon or a time stored as text is refused too.
 
 The schema is built so that no secret is stored as it is. B2 and B4 fill these in:
 - passwords are stored as argon2id hashes

@@ -21,7 +21,8 @@ export function createApp(deps: Deps) {
   app.set('query parser', 'simple')
 
   const api = express.Router()
-  api.use(securityHeaders, noStore, cors(deps.config), ...rateLimits(deps.config), requireJson)
+  // Limits come before the origin check, so preflights count against the budget too.
+  api.use(securityHeaders, noStore, ...rateLimits(deps.config), cors(deps.config), requireJson)
   api.use(express.json({ limit: BODY_LIMIT, strict: true }))
   api.use(healthRoutes(deps))
   api.use(unknownRoute)

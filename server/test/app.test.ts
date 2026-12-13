@@ -1,4 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createApp } from '../src/app.ts'
+import { loadConfig } from '../src/config.ts'
+import { migrate, openDb } from '../src/db/index.ts'
+import { noFiberNode } from '../src/fiber.ts'
+import { FIBER_STATUS_TIMEOUT_MS } from '../src/routes/health.ts'
 import { errorOf, SITE, startServer } from './helpers.ts'
 
 let s: Awaited<ReturnType<typeof startServer>>
@@ -26,6 +31,16 @@ describe('health', () => {
     const body = await (await fetch(`${up.base}/api/health`)).json()
     expect(body.fiber).toEqual({ connected: true, nodeId: '02abc', network: 'testnet' })
     await up.close()
+  })
+
+  it('answers in time when the Fiber node hangs', async () => {
+    const stuck = await startServer({}, { status: () => new Promise(() => {}) })
+    const started = Date.now()
+    const res = await fetch(`${stuck.base}/api/health`)
+    expect(res.status).toBe(200)
+    expect((await res.json()).fiber.connected).toBe(false)
+    expect(Date.now() - started).toBeLessThan(FIBER_STATUS_TIMEOUT_MS + 1000)
+    await stuck.close()
   })
 
   it('stays up when the Fiber check itself fails', async () => {
@@ -90,6 +105,19 @@ describe('documented errors for bad input', () => {
     expect(await errorOf(res)).toEqual({ status: 413, code: 'bad_request', message: 'That request is too large.' })
   })
 
+  it.each(['gzip', 'br', 'deflate'])('a body that claims %s but isn\'t → 400 bad_request', async (encoding) => {
+    const res = await post('/api/health', 'x', { 'Content-Encoding': encoding })
+    expect(await errorOf(res)).toEqual({ status: 400, code: 'bad_request', message: 'Check what you sent.' })
+  })
+
+  it('reads query strings flat, never as nested objects', () => {
+    const db = openDb(':memory:')
+    migrate(db)
+    const app = createApp({ config: loadConfig({ NODE_ENV: 'test', WEB_ORIGIN: SITE }), db, fiber: noFiberNode })
+    expect(app.get('query parser fn')('a[b]=c&__proto__[x]=1')).toEqual({ 'a[b]': 'c', '__proto__[x]': '1' })
+    db.close()
+  })
+
   it('a valid body to a read-only endpoint → 404, not a crash', async () => {
     expect(await errorOf(await post('/api/health', '{}'))).toMatchObject({ status: 404, code: 'not_found' })
   })
@@ -121,7 +149,7 @@ describe('origins', () => {
     expect(await errorOf(res)).toMatchObject({ status: 403, code: 'forbidden' })
   })
 
-  it('lets another site read public data, without cookies', async () => {
+  it('sends no CORS headers to other sites, so a browser there can\'t read the answer', async () => {
     const res = await fetch(`${s.base}/api/health`, { headers: { Origin: 'https://evil.example' } })
     expect(res.status).toBe(200)
     expect(res.headers.get('access-control-allow-origin')).toBeNull()
@@ -150,6 +178,16 @@ describe('rate limits', () => {
     await fetch(`${limited.base}/api/health`)
     await fetch(`${limited.base}/api/health`)
     expect(await errorOf(await fetch(`${limited.base}/api/health`))).toMatchObject({ status: 429, code: 'rate_limited' })
+    await limited.close()
+  })
+
+  it('counts preflights too', async () => {
+    const limited = await startServer({ RATE_LIMIT_PER_MINUTE: '2' })
+    const preflight = () =>
+      fetch(`${limited.base}/api/health`, { method: 'OPTIONS', headers: { Origin: SITE, 'Access-Control-Request-Method': 'POST' } })
+    expect((await preflight()).status).toBe(204)
+    expect((await preflight()).status).toBe(204)
+    expect((await preflight()).status).toBe(429)
     await limited.close()
   })
 })
