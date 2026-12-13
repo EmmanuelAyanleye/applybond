@@ -27,12 +27,15 @@ type StoredApplication = Application & { trackingToken: string; ownerId: string;
 // The logo is read from the owner each time, so changing it updates every job.
 type StoredJob = Omit<Job, 'logoUrl' | 'termsLocked'> & { ownerId: string; reviewedAt?: string }
 
+// The demo has no transfer in flight, so an entry's status follows from its hash when it's read.
+type StoredSpamEntry = Omit<SpamLogEntry, 'forwardStatus'>
+
 type Store = {
   employers: StoredEmployer[]
   sessionEmployerId: string | null
   jobs: StoredJob[]
   applications: StoredApplication[]
-  spamLog: SpamLogEntry[]
+  spamLog: StoredSpamEntry[]
   fiberDown: boolean
   shortLinks?: Record<string, { applicationId: string; token: string }>
 }
@@ -162,7 +165,7 @@ function seed(): Store {
     app('job_ba05', 'Kwame Owusu', 'expired', 118, 'Backend intern at a remittance startup.'),
   ]
 
-  const entry = (jobId: string, title: string, company: string, amount: string, ageHours: number): SpamLogEntry => ({
+  const entry = (jobId: string, title: string, company: string, amount: string, ageHours: number): StoredSpamEntry => ({
     id: id('spam'),
     jobId,
     jobTitle: title,
@@ -185,7 +188,7 @@ function seed(): Store {
     const [jobId, title, company, amount] = past[i % past.length]
     return entry(jobId, title, company, amount, 130 + i * 52)
   })
-  const spamLog: SpamLogEntry[] = [
+  const spamLog: StoredSpamEntry[] = [
     ...applications
       .filter((a) => a.status === 'spam')
       .map((a) => ({ ...entry(a.jobId, a.jobTitle, a.company, a.stake.amount, 0), paymentHash: a.stake.paymentHash, flaggedAt: a.updatedAt })),
@@ -841,7 +844,9 @@ export function createFakeApi(): ApiClient {
       const pages = Math.max(1, Math.ceil(matching.length / limit))
       const page = Math.min(asked, pages)
       return structuredClone({
-        entries: matching.slice((page - 1) * limit, page * limit),
+        entries: matching
+          .slice((page - 1) * limit, page * limit)
+          .map((e) => ({ ...e, forwardStatus: e.forwardTxHash ? ('sent' as const) : ('waiting' as const) })),
         page,
         pages,
         total: matching.length,

@@ -4,7 +4,7 @@ import { api } from '../../api'
 import { ApiError, errorMessage } from '../../api/errors'
 import type { Application, Decision, Job } from '../../api/types'
 import { useQuery } from '../../api/useQuery'
-import { notificationsChanged } from '../../api/useNotifications'
+import { NOTIFICATIONS_ARRIVED, notificationsChanged } from '../../api/useNotifications'
 import { ApplicationCard } from '../../components/employer/ApplicationCard'
 import { Button, ButtonLink } from '../../components/ui/Button'
 import { CompanyLogo } from '../../components/ui/CompanyLogo'
@@ -12,6 +12,8 @@ import { Modal } from '../../components/ui/Modal'
 import { cn } from '../../lib/cn'
 import { formatMoney } from '../../lib/format'
 import { useNow } from '../../lib/useNow'
+
+const REFRESH_MS = 15_000
 
 type Filter = 'waiting' | 'decided' | 'spam' | 'refunded' | 'all'
 
@@ -57,6 +59,19 @@ function ReviewJob({ jobId }: { jobId: string }) {
   const [notice, setNotice] = useState<string | null>(null)
   const now = useNow(30_000)
   const loaded = data !== undefined
+
+  // New applications, and stakes that change on their own (withdrawn, refunded on time), show up without a reload.
+  useEffect(() => {
+    const refresh = () => {
+      if (!document.hidden) reload()
+    }
+    const t = setInterval(refresh, REFRESH_MS)
+    window.addEventListener(NOTIFICATIONS_ARRIVED, reload)
+    return () => {
+      clearInterval(t)
+      window.removeEventListener(NOTIFICATIONS_ARRIVED, reload)
+    }
+  }, [reload])
 
   // Opening the page counts as seeing this job's new applications, in the bell and on the dashboard.
   useEffect(() => {

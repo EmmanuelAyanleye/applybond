@@ -8,9 +8,9 @@ export const notificationsChanged = () => window.dispatchEvent(new Event(NOTIFIC
 // Fired when the bell finds new applications, so an open dashboard can show them too.
 export const NOTIFICATIONS_ARRIVED = 'applybond:notifications-arrived'
 
-const EVERY_MS = 30_000
+const EVERY_MS = 10_000
 
-// The employer's notifications, refreshed every 30 seconds while the tab is visible, on focus, and whenever
+// The employer's notifications, refreshed every 10 seconds while the tab is visible, on focus, and whenever
 // something marks them as seen. Only used while an employer is signed in.
 export function useNotifications() {
   const [feed, setFeed] = useState<NotificationFeed | null>(null)
