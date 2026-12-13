@@ -1,0 +1,5 @@
+# The SQLite database and its WAL files stay out of git.
+data/
+
+# The template is meant to be committed.
+!.env.example
