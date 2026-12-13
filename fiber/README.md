@@ -55,9 +55,61 @@ It runs ApplyBond's lifecycles on the real nodes and checks the money. Results o
 
 The channel is direct, so there are no routing fees. Through one routing node, an earlier dev-chain run showed 0.005 CKB of fees on a 5 CKB stake. If a run fails part-way, the script cancels whatever it was holding, so no money stays locked.
 
+## The server on real nodes
+
+```bash
+cd server && node ../fiber/check-server.ts
+```
+
+This runs the real server code (`FIBER_MODE=rpc`) against the board node and pays from the applicant node. A stake is rejected and refunded, another is marked as spam and settled, and every stored secret is then searched for in all the API answers and server log lines. Results on CKB testnet, 12 Dec 2026:
+
+| Check | Result |
+| --- | --- |
+| Health shows the board node | PASS |
+| Paying locks the stake on the applicant's node | PASS |
+| Reject: the invoice is Cancelled and every shannon comes back | PASS |
+| Spam: the invoice is Paid and the board gets exactly 5 CKB | PASS |
+| The payment hash is in the public spam log | PASS |
+| No secret in any API answer or log line | PASS |
+
+The node reports an invoice's new status a moment after the call that changed it, so the check waits up to 30 seconds for it.
+
+## Watchers and the charity forwarder
+
+```bash
+cd server && node ../fiber/check-watchers.ts
+```
+
+This needs the forwarder wallet too: a key in `../fiber-testnet/forwarder/key`, funded from the faucet. The check marks a 61 CKB stake as spam, so that much goes to the charity stand-in. Results on CKB testnet, 12 Dec 2026:
+
+| Check | Result |
+| --- | --- |
+| A paid invoice becomes a held stake with only the watcher running | PASS |
+| Expiry: a hold past its deadline is cancelled, every shannon back | PASS |
+| Abandoned: a lapsed unpaid invoice is cancelled on the node | PASS |
+| Charity: the settled stake goes on chain to the charity address, exactly 61 CKB | PASS: [`0xb9bdd723…438a`](https://testnet.explorer.nervos.org/transaction/0xb9bdd723b30d1fbb82fbe6f7f56cde41ac522e3d9d3d96e7abd2c840d206438a) |
+| The public spam log shows that transfer hash | PASS |
+
+The testnet charity address is a stand-in the team holds: `ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqgr5e0alqkhpm9duzx6xzdy89a2ezj5l3gdve3yq`. A real charity that accepts CKB has to be chosen before mainnet.
+
+## The bot demo
+
+```bash
+node fiber/bot-demo.ts <job link> [how many]
+```
+
+For the demo video. It plays a bulk-apply bot: many applications to one job with the same cheerful letter, each stake paid from the bot's own Fiber node (`BOT_RPC`, the applicant node by default). It only uses the public API, so the server's per-IP apply limit applies to it like anyone else. Then it prints how much CKB the flood has locked up.
+
+On CKB testnet, 12 Dec 2026, against the full stack (web app, server with the forwarder on, these nodes):
+
+1. `node fiber/bot-demo.ts http://localhost:5180/jobs/<id> 8` on a job with an 8 CKB stake: 8 of 8 applications were staked, with 64 CKB locked on the bot's node.
+2. The employer marked all eight as spam on the review page.
+3. Without anyone touching it, the server's forwarder sent the waiting spam stakes to the charity address in one transfer of 69 CKB: the bot's 64 plus 5 from an earlier run. It's [`0x4589bc4c…da41`](https://testnet.explorer.nervos.org/transaction/0x4589bc4c78b3b49a414969db8888f8d15f8103f8c3d40444f4b167b6aeebda41), committed in about a minute.
+4. The transparency page showed 69 CKB kept for charity, and all nine entries as "Sent to charity".
+
 ## What the server's Fiber client must do
 
-These came out of running the check, and the real client (I2) follows them:
+These came out of running the check, and the real client (`server/src/fiberRpc.ts`) follows them:
 
 1. **Ask for SHA-256.** `new_invoice` needs `hash_algorithm: "sha256"`. Without it Fiber uses CKB's blake2b, and settling fails with "Hash mismatch".
 2. **Require a long enough hold.** Without a minimum, the paying node decides how long to lock the payment, and it varies a lot. On v0.10.1 testnet we saw 98.7, 274.7 and 298.7 hours. On an earlier 0.9 dev chain one payment was locked for only 6.7 hours, which would hand a stake back long before a 72-hour review ends. `new_invoice` takes `final_expiry_delta` in milliseconds, and ApplyBond sets the job's review window plus 8 hours:

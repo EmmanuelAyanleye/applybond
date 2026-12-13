@@ -4,6 +4,8 @@ import { removeExpiredSessions } from './auth/session.ts'
 import { migrate, openDb } from './db/index.ts'
 import { sweep } from './applications.ts'
 import { fakeFiber, noFiberNode } from './fiber.ts'
+import { fiberRpc } from './fiberRpc.ts'
+import { ckbChain, forwardToCharity } from './charity.ts'
 
 let config
 try {
@@ -25,7 +27,14 @@ if (ran.length) console.log(`Applied migrations: ${ran.join(', ')}`)
 removeExpiredSessions(db)
 setInterval(() => removeExpiredSessions(db), 60 * 60_000).unref()
 
-const fiber = config.FIBER_MODE === 'fake' ? fakeFiber(config.FIBER_NETWORK) : noFiberNode
+const fiber =
+  config.FIBER_MODE === 'rpc'
+    ? fiberRpc({ url: config.FIBER_RPC_URL!, network: config.FIBER_NETWORK })
+    : config.FIBER_MODE === 'fake'
+      ? fakeFiber(config.FIBER_NETWORK)
+      : noFiberNode
+// Only the host: the URL could carry a username and password.
+if (config.FIBER_MODE === 'rpc') console.log(`Fiber: node at ${new URL(config.FIBER_RPC_URL!).host}`)
 if (config.FIBER_MODE === 'fake') console.warn('Fiber: in-memory stand-in. Stakes are simulated and forgotten on restart.')
 
 // The watchers: paid invoices become held stakes, lapsed ones abandoned, and holds past their deadline refunded.
@@ -33,6 +42,18 @@ const watch = setInterval(() => {
   sweep({ db, fiber }).catch((err) => console.error('Watcher failed', err))
 }, 15_000)
 watch.unref()
+
+// The charity forwarder: settled spam stakes go on to the published charity address, in batches.
+if (config.FORWARDER_KEY && config.CHARITY_ADDRESS) {
+  const chain = ckbChain({ url: config.CKB_RPC_URL, network: config.FIBER_NETWORK, key: config.FORWARDER_KEY })
+  const forward = { db, chain, to: config.CHARITY_ADDRESS, minShannons: BigInt(config.FORWARD_MIN_CKB) * 100_000_000n }
+  setInterval(() => {
+    forwardToCharity(forward).catch((err: Error) => console.error(`Charity forwarder failed: ${err.message}`))
+  }, 60_000).unref()
+  console.log(`Charity forwarder on, to ${config.CHARITY_ADDRESS}`)
+} else if (config.CHARITY_ADDRESS) {
+  console.warn('Charity forwarder off: FORWARDER_KEY is not set, so spam stakes wait in the board node.')
+}
 
 const server = createApp({ config, db, fiber }).listen(config.PORT, config.HOST, () => {
   console.log(`ApplyBond API on http://${config.HOST}:${config.PORT} (${config.NODE_ENV}, Fiber ${config.FIBER_NETWORK})`)

@@ -102,8 +102,22 @@ export function openJobs(db: Db) {
   return (db.prepare(`${SELECT} WHERE j.status = 'open' ORDER BY j.created_at DESC LIMIT 500`).all() as JobRow[]).map(publicJob)
 }
 
+// The employer's own list also says how many applications arrived since they last looked, like the bell does.
 export function jobsOf(db: Db, ownerId: string) {
-  return (db.prepare(`${SELECT} WHERE j.owner_id = ? ORDER BY j.created_at DESC`).all(ownerId) as JobRow[]).map(publicJob)
+  const fresh = new Map(
+    (
+      db
+        .prepare(
+          `SELECT a.job_id, count(*) AS n FROM applications a JOIN jobs j ON j.id = a.job_id JOIN employers e ON e.id = j.owner_id
+           WHERE j.owner_id = ? AND a.paid_at > max(e.notifications_seen_at, j.reviewed_at) GROUP BY a.job_id`,
+        )
+        .all(ownerId) as { job_id: string; n: number }[]
+    ).map((r) => [r.job_id, r.n]),
+  )
+  return (db.prepare(`${SELECT} WHERE j.owner_id = ? ORDER BY j.created_at DESC`).all(ownerId) as JobRow[]).map((row) => ({
+    ...publicJob(row),
+    newApplications: fresh.get(row.id) ?? 0,
+  }))
 }
 
 export function jobRow(db: Db, id: string) {

@@ -32,6 +32,8 @@ Every setting is checked at start-up. Anything wrong stops the server with a lis
 - `TRUST_PROXY`: the number of proxies in front of the server. Otherwise every visitor shares one rate limit.
 - `DATABASE_PATH`: on a disk that survives restarts. The folder is created readable by the server's user only.
 - `SECRET_KEY`: 32 random bytes. Back it up next to the database: without it, held spam stakes can't be settled.
+- `CHARITY_ADDRESS` and `FORWARDER_KEY`: where spam stakes go, and the private key of the wallet that sends them. The wallet needs CKB for the transfers. Keep its key out of the repo, like `SECRET_KEY`.
+- `FIBER_MODE=rpc` and `FIBER_RPC_URL`: the board's own `fnn` node, for example `http://127.0.0.1:8227`. Keep that port reachable from this server only, because anyone who can call the node can move its money.
 
 ## How it's put together
 
@@ -50,7 +52,9 @@ Every setting is checked at start-up. Anything wrong stops the server with a lis
 | `src/money.ts` | CKB ↔ shannons without floating point |
 | `src/applications.ts` | Application rules, the per-application lock, the watchers |
 | `src/secrets.ts` | Encrypting hold-invoice secrets |
-| `src/fiber.ts` | What the API needs from a Fiber node; the real client comes with the integration work |
+| `src/fiber.ts` | What the API needs from a Fiber node, and the in-memory stand-in |
+| `src/fiberRpc.ts` | The real Fiber client, JSON-RPC to an `fnn` node |
+| `src/charity.ts` | The charity forwarder: on-chain transfers of spam stakes to `CHARITY_ADDRESS` |
 | `src/routes/` | One file per area of the API |
 
 Every request to `/api` passes through, in order:
@@ -128,8 +132,20 @@ Every request to `/api` passes through, in order:
 - **What applicants send** is cleaned like all text (see `src/validate.ts`). Emails follow one strict rule, and the CV link must be a public `http(s)` page with a real domain name: no IP address, `localhost`, one-word host or `user:password@`. It's stored the way browsers read it, so a look-alike Unicode domain shows as `xn--…`.
 - **Fiber** sits behind `src/fiber.ts`:
   - `FIBER_MODE=fake` is an in-memory stand-in that keeps a real node's rules (a settled stake can't be cancelled, and settling needs the right secret). It's only allowed on a server listening on this machine alone (`HOST` 127.0.0.1, localhost or ::1), and so is running without `SECRET_KEY`. With it, outside production, `POST /dev/fiber/pay { applicationId }` plays the applicant paying.
+  - `rpc` (`src/fiberRpc.ts`) is the real client: JSON-RPC to an `fnn` node. Every invoice asks for SHA-256 and a minimum hold of the review window plus 8 hours (see `fiber/README.md` for why). Node errors are logged with the method name only, never the call's parameters, and users see a plain message. An unreachable node, or one silent for 10 seconds, is `503 fiber_unavailable`.
   - `off` refuses anything that moves a stake.
-  - The real node client comes with the integration work.
+
+## Notifications
+
+| Endpoint | Who | What it does |
+| --- | --- | --- |
+| `GET /employer/notifications` | employer | `{ unread, notifications }`: the 20 newest paid applications on their jobs |
+| `POST /employer/notifications/read` | employer | `{ upTo? }`: marks as seen up to that `paidAt`, the newest the list showed, or everything so far (`204`) |
+| `POST /jobs/:jobId/reviewed` | owner | Opening a job's review page counts as seeing its applications (`204`) |
+
+- A notification is an application whose stake is held: someone applied and paid. Unpaid invoices never notify anyone. Each one carries the application id, job, applicant's name, current status, stake and `paidAt`.
+- It's new if it was paid after the employer last opened the list or that job's review page, whichever was later. `GET /employer/jobs` gives each job a `newApplications` count with the same rule, for the dashboard.
+- The time a stake was paid is recorded when the watcher sees it held, after Fiber answers, so a read during that call can't hide it (migration `006_notifications.sql`). The migration gives older paid applications a paid time and starts every employer's bell at zero.
 
 ## Transparency
 
@@ -145,7 +161,12 @@ Every request to `/api` passes through, in order:
   - a page past the end gives the last page
   - the `jobs` field lists every job in the log, for the filter
 - `CHARITY_ADDRESS` is checked as a CKB address for the right network. It's `null` until it's set.
-- Forwarding settled stakes to the charity, and filling `forward_tx_hash`, comes with the integration work.
+- **The charity forwarder** (`src/charity.ts`) runs every minute when `FORWARDER_KEY` and `CHARITY_ADDRESS` are set. It sends every spam stake still waiting to the charity address in one on-chain CKB transfer, paid from its own wallet. ApplyBond keeps none of it.
+  - A CKB transfer can't be smaller than the cell that holds it, 61 CKB for a plain address. So stakes wait until at least `FORWARD_MIN_CKB` (default and minimum 61) is due, and then go together.
+  - Each transfer is signed and saved before it's sent. After a restart, the same transfer is resent, never a second one, so the charity can't be paid twice. Only one transfer is out at a time.
+  - An entry's `forward_tx_hash` is set only once its transfer is committed on chain, so `sent` in the spam log always means on chain. If the node loses a transfer, the same one is resent, never a new one. Only a transfer the node reports as rejected is given up, and its stakes go into the next one. A resend that fails because its inputs are spent keeps waiting, since that's usually the transfer already on chain; the log asks a person to check the wallet if it never commits.
+  - Spam stakes settle into the board's Fiber channel, and the forwarder pays the same amount from its own on-chain wallet. Keep that wallet funded; the channel balance it mirrors can be moved on chain whenever the channel is closed.
+  - Uses CCC (`@ckb-ccc/core`, the CKB DevRel SDK) and `CKB_RPC_URL`, which defaults to the public node for `FIBER_NETWORK`.
 
 `GET /auth/me` answers `{ "employer": null }` when no one is signed in, not 401: every page asks it on load, and an error there would show up in every visitor's console.
 

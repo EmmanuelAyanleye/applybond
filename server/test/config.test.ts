@@ -57,6 +57,12 @@ describe('settings', () => {
     expect(loadConfig({ ...prod, SECRET_KEY: Buffer.alloc(32, 7).toString('base64url') }).SECRET_KEY).toEqual(Buffer.alloc(32, 7))
   })
 
+  it('needs a node URL to use a real Fiber node', () => {
+    expect(() => loadConfig({ FIBER_MODE: 'rpc' })).toThrow(/FIBER_RPC_URL: is required when FIBER_MODE is rpc/)
+    expect(() => loadConfig({ FIBER_MODE: 'rpc', FIBER_RPC_URL: 'ftp://127.0.0.1:8227' })).toThrow(/FIBER_RPC_URL: must be an http\(s\) URL/)
+    expect(loadConfig({ FIBER_MODE: 'rpc', FIBER_RPC_URL: 'http://127.0.0.1:8227' })).toMatchObject({ FIBER_MODE: 'rpc', FIBER_RPC_URL: 'http://127.0.0.1:8227' })
+  })
+
   it('uses the Fiber stand-in and a fixed key outside production', () => {
     const dev = loadConfig({})
     expect(dev.FIBER_MODE).toBe('fake')

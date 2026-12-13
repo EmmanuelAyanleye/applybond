@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { migrate, openDb, type Db } from '../src/db/index.ts'
 
 // Every migration file, in the order they run.
-const ALL = ['001_initial.sql', '002_session_csrf.sql', '003_application_window.sql', '004_refund_time.sql']
+const ALL = ['001_initial.sql', '002_session_csrf.sql', '003_application_window.sql', '004_refund_time.sql', '005_charity_forwards.sql', '006_notifications.sql']
 
 let db: Db
 beforeEach(() => {
@@ -79,7 +79,7 @@ describe('migrations', () => {
     const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[]).map(
       (t) => t.name,
     )
-    expect(tables).toEqual(['applications', 'employers', 'jobs', 'schema_migrations', 'sessions', 'spam_log'])
+    expect(tables).toEqual(['applications', 'charity_forwards', 'employers', 'jobs', 'schema_migrations', 'sessions', 'spam_log'])
   })
 
   it('runs each migration once', () => {
@@ -158,6 +158,15 @@ describe('the schema refuses impossible data', () => {
     expect(() => insert.run(1, now)).not.toThrow()
   })
 
+  it('refuses a charity transfer that is a fraction of a shannon', () => {
+    const insert = db.prepare(
+      "INSERT INTO charity_forwards (tx_hash, raw_tx, to_address, amount_shannons, status, created_at) VALUES ('0x1', '{}', 'ckt1x', ?, 'pending', ?)",
+    )
+    expect(() => insert.run(6_100_000_000.5, now)).toThrow(/cannot store/)
+    expect(() => insert.run(6_100_000_000, 'now')).toThrow(/cannot store/)
+    expect(() => insert.run(6_100_000_000, now)).not.toThrow()
+  })
+
   describe('the spam log', () => {
     beforeEach(() => {
       job()
@@ -186,6 +195,17 @@ describe('the schema refuses impossible data', () => {
       expect(() => db.exec("UPDATE spam_log SET forward_tx_hash = NULL WHERE id = 's1'")).toThrow(/recorded once/)
       expect(() => db.exec("UPDATE spam_log SET forwarded_at = 2 WHERE id = 's1'")).toThrow(/recorded once/)
       expect(db.prepare("SELECT forward_tx_hash, forwarded_at FROM spam_log WHERE id = 's1'").get()).toEqual({ forward_tx_hash: '0xaaa', forwarded_at: 1 })
+    })
+
+    it('keeps a forwarded stake tied to its transfer, and a sent transfer as it was', () => {
+      db.exec("INSERT INTO charity_forwards (id, tx_hash, raw_tx, to_address, amount_shannons, status, created_at) VALUES (1, '0xaaa', '{}', 'ckt1x', 500000000, 'pending', 1)")
+      db.exec("UPDATE spam_log SET forward_id = 1 WHERE id = 's1'")
+      db.exec("UPDATE charity_forwards SET status = 'sent', sent_at = 2 WHERE id = 1")
+      db.exec("UPDATE spam_log SET forward_tx_hash = '0xaaa', forwarded_at = 2 WHERE id = 's1'")
+      expect(() => db.exec("UPDATE spam_log SET forward_id = NULL WHERE id = 's1'")).toThrow(/recorded once/)
+      expect(() => db.exec("UPDATE charity_forwards SET amount_shannons = 1 WHERE id = 1")).toThrow(/cannot be changed/)
+      expect(() => db.exec("UPDATE charity_forwards SET status = 'failed' WHERE id = 1")).toThrow(/cannot be changed/)
+      expect(() => db.exec('DELETE FROM charity_forwards')).toThrow(/permanent/)
     })
   })
 

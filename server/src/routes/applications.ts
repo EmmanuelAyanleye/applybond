@@ -9,6 +9,7 @@ import {
   changed,
   checkContact,
   INVOICE_SECONDS,
+  HOLD_MARGIN_HOURS,
   publicApplication,
   recordSpam,
   releaseStake,
@@ -74,7 +75,9 @@ export function applicationRoutes(deps: Deps) {
       amountShannons: job.stake_shannons,
       paymentHash,
       expirySeconds: INVOICE_SECONDS,
-      description: `ApplyBond stake: ${job.title} at ${job.company}`.slice(0, 120),
+      minHoldHours: job.review_window_hours + HOLD_MARGIN_HOURS,
+      // Cut by whole characters: half an emoji is invalid JSON to the node, which would refuse every application.
+      description: Array.from(`ApplyBond stake: ${job.title} at ${job.company}`).slice(0, 120).join(''),
     })
     const now = Date.now()
     const expiresAt = now + INVOICE_SECONDS * 1000
