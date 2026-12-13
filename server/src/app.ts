@@ -8,7 +8,7 @@ import { authRoutes } from './routes/auth.ts'
 import { employerRoutes, logoUploadRoute } from './routes/employer.ts'
 import { healthRoutes } from './routes/health.ts'
 import { jobRoutes } from './routes/jobs.ts'
-import { cors, noStore, rateLimits, requireJson, securityHeaders } from './security.ts'
+import { corsHeaders, noStore, originCheck, rateLimits, requireJson, securityHeaders } from './security.ts'
 
 export type Deps = { config: Config; db: Db; fiber: FiberClient }
 
