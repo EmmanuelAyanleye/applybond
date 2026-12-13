@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { loadConfig } from '../src/config.ts'
 import { fakeFiber } from '../src/fiber.ts'
 import { client, errorOf, startServer } from './helpers.ts'
@@ -95,20 +95,24 @@ describe('spam log', () => {
   beforeAll(async () => {
     const one = await jobWith('5', 'Product designer')
     const two = await jobWith('2', 'Support agent')
+    // Spread them over time by flagging each one on an earlier day. The log can't be edited afterwards.
+    const start = Date.now()
     for (let i = 0; i < 25; i++) {
       const job = i % 5 === 0 ? two : one
       const a = await heldApp(job.job.id)
-      await decide(job.c, a.application.id, 'spam')
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(start - (25 - i) * 2 * 86_400_000)
+      try {
+        await decide(job.c, a.application.id, 'spam')
+      } finally {
+        vi.useRealTimers()
+      }
       entries.push(a.invoice.paymentHash)
     }
-    // Spread them over time, and mark some forwarded, as the forwarder will.
+    // Mark some forwarded, as the forwarder will.
     const rows = s.db.prepare('SELECT id FROM spam_log ORDER BY flagged_at').all() as { id: string }[]
     rows.forEach((r, i) => {
-      s.db.prepare('UPDATE spam_log SET flagged_at = ?, forward_tx_hash = ? WHERE id = ?').run(
-        Date.now() - (rows.length - i) * 2 * 86_400_000,
-        i % 3 === 0 ? `0x${'ab'.repeat(32)}` : null,
-        r.id,
-      )
+      if (i % 3 === 0) s.db.prepare('UPDATE spam_log SET forward_tx_hash = ? WHERE id = ?').run(`0x${'ab'.repeat(32)}`, r.id)
     })
   })
 
