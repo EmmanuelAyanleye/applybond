@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { Router } from 'express'
+import { sweep } from '../applications.ts'
 import type { Deps } from '../app.ts'
 import { requireEmployer } from '../auth/session.ts'
 import { HttpError } from '../errors.ts'
@@ -52,7 +53,6 @@ export function jobRoutes({ db, config, fiber }: Deps) {
     res.status(201).json({ job: publicJob(jobRow(db, id)) })
   })
 
-  // Applicants agreed to the stake, window and contact rule when they paid, so those lock once anyone has.
   router.patch('/jobs/:jobId', signedIn, (req, res) => {
     const job = ownedJob(db, req.params.jobId, res.locals.employer.id)
     if (job.status !== 'open') throw conflict('Closed jobs can no longer be edited.')
@@ -62,8 +62,8 @@ export function jobRoutes({ db, config, fiber }: Deps) {
       input.stake.currency !== job.stake_currency ||
       input.reviewWindowHours !== job.review_window_hours ||
       input.contactRequired !== job.contact_required
-    if (termsChanged && job.paid > 0) {
-      throw conflict('The stake, review window and contact details are locked once people have applied.')
+    if (termsChanged && job.paid + job.open_invoices > 0) {
+      throw conflict('The stake, review window and contact details are locked once people have applied or are paying.')
     }
     db.prepare(
       `UPDATE jobs SET title = ?, company = ?, description = ?, location = ?, field = ?, type = ?, workplace = ?,
@@ -87,26 +87,20 @@ export function jobRoutes({ db, config, fiber }: Deps) {
     res.json({ job: publicJob(jobRow(db, job.id)) })
   })
 
-  // Every held stake is released before the job closes. If the node fails part-way, the ones already released
-  // are recorded, the job stays open, and closing again picks up the rest.
+  // The job closes first, so no new application or payment can land on it. Then every held stake goes back and
+  // every open invoice is cancelled, through the same per-application lock and rules as the watchers. If the node
+  // fails part-way, the watchers finish the rest within seconds of it coming back; `pending` says how many.
   router.post('/jobs/:jobId/close', signedIn, async (req, res) => {
     const job = ownedJob(db, req.params.jobId, res.locals.employer.id)
-    if (job.status !== 'open') throw conflict('This job is already closed.')
-    const held = db.prepare("SELECT id, payment_hash FROM applications WHERE job_id = ? AND status = 'held'").all(job.id) as {
-      id: string
-      payment_hash: string
-    }[]
-    const refund = db.prepare(
-      "UPDATE applications SET status = 'closed', stake_state = 'refunded', updated_at = ? WHERE id = ? AND status = 'held'",
-    )
-    let refunded = 0
-    for (const app of held) {
-      await fiber.cancelInvoice(app.payment_hash)
-      refunded += Number(refund.run(Date.now(), app.id).changes)
-    }
     const now = Date.now()
-    db.prepare("UPDATE jobs SET status = 'closed', closed_at = ?, updated_at = ? WHERE id = ? AND status = 'open'").run(now, now, job.id)
-    res.json({ job: publicJob(jobRow(db, job.id)), refunded })
+    const closed = db.prepare("UPDATE jobs SET status = 'closed', closed_at = ?, updated_at = ? WHERE id = ? AND status = 'open'").run(now, now, job.id)
+    if (!closed.changes) throw conflict('This job is already closed.')
+    const before = (status: string) =>
+      (db.prepare('SELECT count(*) AS n FROM applications WHERE job_id = ? AND status = ?').get(job.id, status) as { n: number }).n
+    const held = before('held')
+    await sweep({ db, fiber }, job.id)
+    const pending = before('held')
+    res.json({ job: publicJob(jobRow(db, job.id)), refunded: held - pending, pending })
   })
 
   return router

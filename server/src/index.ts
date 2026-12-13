@@ -2,7 +2,8 @@ import { createApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { removeExpiredSessions } from './auth/session.ts'
 import { migrate, openDb } from './db/index.ts'
-import { noFiberNode } from './fiber.ts'
+import { sweep } from './applications.ts'
+import { fakeFiber, noFiberNode } from './fiber.ts'
 
 let config
 try {
@@ -24,7 +25,16 @@ if (ran.length) console.log(`Applied migrations: ${ran.join(', ')}`)
 removeExpiredSessions(db)
 setInterval(() => removeExpiredSessions(db), 60 * 60_000).unref()
 
-const server = createApp({ config, db, fiber: noFiberNode }).listen(config.PORT, config.HOST, () => {
+const fiber = config.FIBER_MODE === 'fake' ? fakeFiber(config.FIBER_NETWORK) : noFiberNode
+if (config.FIBER_MODE === 'fake') console.warn('Fiber: in-memory stand-in. Stakes are simulated and forgotten on restart.')
+
+// The watchers: paid invoices become held stakes, lapsed ones abandoned, and holds past their deadline refunded.
+const watch = setInterval(() => {
+  sweep({ db, fiber }).catch((err) => console.error('Watcher failed', err))
+}, 15_000)
+watch.unref()
+
+const server = createApp({ config, db, fiber }).listen(config.PORT, config.HOST, () => {
   console.log(`ApplyBond API on http://${config.HOST}:${config.PORT} (${config.NODE_ENV}, Fiber ${config.FIBER_NETWORK})`)
 })
 

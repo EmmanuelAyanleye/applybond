@@ -31,6 +31,7 @@ Every setting is checked at start-up. Anything wrong stops the server with a lis
 - `WEB_ORIGIN`: the site's https origin. Only that site can call the API with cookies.
 - `TRUST_PROXY`: the number of proxies in front of the server. Otherwise every visitor shares one rate limit.
 - `DATABASE_PATH`: on a disk that survives restarts. The folder is created readable by the server's user only.
+- `SECRET_KEY`: 32 random bytes. Back it up next to the database: without it, held spam stakes can't be settled.
 
 ## How it's put together
 
@@ -47,6 +48,8 @@ Every setting is checked at start-up. Anything wrong stops the server with a lis
 | `src/employers.ts` | What the API shows about an employer |
 | `src/jobs.ts` | Job rules, the public job shape, response rates |
 | `src/money.ts` | CKB ↔ shannons without floating point |
+| `src/applications.ts` | Application rules, the per-application lock, the watchers |
+| `src/secrets.ts` | Encrypting hold-invoice secrets |
 | `src/fiber.ts` | What the API needs from a Fiber node; the real client comes with the integration work |
 | `src/routes/` | One file per area of the API |
 
@@ -92,13 +95,41 @@ Every request to `/api` passes through, in order:
 | `GET /employer/jobs` | employer | Their own jobs, open and closed |
 | `POST /jobs` | employer | Posts a job (201) |
 | `PATCH /jobs/:jobId` | owner | Edits an open job |
-| `POST /jobs/:jobId/close` | owner | Refunds every held stake, then closes |
+| `POST /jobs/:jobId/close` | owner | Closes, then refunds every held stake and cancels open invoices: `{ job, refunded, pending }` |
 
 - Another employer's job answers `403`, and an unknown one `404`.
-- Once anyone has paid to apply, the stake, review window and contact rule are locked (`409`). Text, field, type and workplace can always change.
+- Once anyone has paid to apply, or holds an unexpired invoice, the stake, review window and contact rule are locked (`409`). Text, field, type and workplace can always change. Each application also keeps the stake and window it was made under, so its deadline never follows a later edit.
 - `applications` counts paid applications only. `responseRate` is answered ÷ finished: finished means accepted, rejected, spam or timed out, and answered leaves out the timeouts.
-- Closing cancels each held stake's hold invoice through Fiber before closing the job. If the node fails part-way, the stakes already released are recorded, the job stays open with `503 fiber_unavailable`, and closing again finishes the rest. A job with nothing held closes without Fiber.
+- Closing marks the job closed first, so no new application or payment can land on it, then returns every held stake and cancels every open invoice through the same lock and rules as the watchers. If the node is down, the job still closes, `pending` counts the stakes not yet returned, and the watchers return them as soon as the node is back. A held stake on a closed job always goes back, however it got there.
 - Stakes are decimal strings in the API (`"0.00000001"`) and whole shannons in the database, converted without floating point (`src/money.ts`).
+
+## Applications and stakes
+
+| Endpoint | Who | What it does |
+| --- | --- | --- |
+| `POST /jobs/:jobId/applications` | anyone | Applies: creates a hold invoice and returns the tracking token, once (201) |
+| `GET /applications/:id` | `X-Tracking-Token` | The applicant's own application |
+| `POST /applications/:id/withdraw` | `X-Tracking-Token` | Withdraws while held; the stake comes back |
+| `GET /jobs/:jobId/applications?status=` | owner | Paid applications, newest first, with contact details |
+| `POST /applications/:id/decision` | owner | `accept`, `reject` (both refund, with an optional note) or `spam` (settles) |
+
+- **The secret.** Each application gets a random 32-byte secret. The hold invoice is for its SHA-256, and the secret is kept encrypted with `SECRET_KEY` (AES-256-GCM). It's only ever used to settle spam. Every other outcome cancels the invoice, which sends the stake back through the same channels with no address needed.
+- **Tracking tokens** are 32 random bytes, stored as SHA-256 and compared in constant time. A wrong token answers exactly like an unknown id, so applicants can only ever see their own.
+- **One change at a time.** Each application has a lock, so a decision, a withdrawal, closing the job and the watchers can never send Fiber conflicting instructions for the same stake. Fiber is always called first; if it refuses, nothing in the database changes. Every update is also guarded on the status it expects.
+- **The watchers** run every 15 seconds, and also whenever an application is read:
+  - a paid invoice becomes a held stake, and the review clock starts
+  - an invoice that lapses unpaid becomes `abandoned`
+  - a held stake past its deadline is refunded as `expired`
+  - a stake paid after its job closed, or still held on a closed job, is refunded straight away
+  - an invoice Fiber reports as settled is recorded as spam: only this server can settle, so it was a spam decision whose reply was lost
+  - while Fiber is down they wait, then catch up; a full sweep never overlaps the last one, and held stakes that must go back come first
+  - an unpaid invoice the node no longer knows is let go an hour after it lapsed
+- **Applying** is limited per IP per hour (`APPLY_LIMIT_PER_HOUR`), since an application is free until its stake is paid. The job is read again just before the application is saved: if it closed, or its stake, window or contact rule changed while the invoice was being made, the invoice is cancelled and the answer is `409 job_closed`.
+- **What applicants send** is cleaned like all text (see `src/validate.ts`). Emails follow one strict rule, and the CV link must be a public `http(s)` page with a real domain name: no IP address, `localhost`, one-word host or `user:password@`. It's stored the way browsers read it, so a look-alike Unicode domain shows as `xn--…`.
+- **Fiber** sits behind `src/fiber.ts`:
+  - `FIBER_MODE=fake` is an in-memory stand-in that keeps a real node's rules (a settled stake can't be cancelled, and settling needs the right secret). It's only allowed on a server listening on this machine alone (`HOST` 127.0.0.1, localhost or ::1), and so is running without `SECRET_KEY`. With it, outside production, `POST /dev/fiber/pay { applicationId }` plays the applicant paying.
+  - `off` refuses anything that moves a stake.
+  - The real node client comes with the integration work.
 
 ## Database
 
@@ -106,7 +137,7 @@ SQLite through `node:sqlite`, in WAL mode with foreign keys on. Migrations live 
 
 Amounts are stored as whole shannons (1 CKB = 100,000,000) and times as milliseconds since 1970, so sums and comparisons are exact. The API turns them into decimal strings and ISO dates. The schema also refuses impossible data on its own: a stake held without a review deadline, a rejected application whose stake wasn't refunded, a currency other than CKB. Tables are `STRICT`, so a fraction of a shannon or a time stored as text is refused too. The spam log is guarded by triggers: an entry can't be deleted or edited, and its transfer hash is set once and then stays, so a bug in the app can't rewrite the public record.
 
-No secret is stored as it is: passwords are argon2id hashes and session tokens are SHA-256 hashes. B4 adds tracking tokens, stored as SHA-256, and hold-invoice secrets, encrypted with a server key.
+No secret is stored as it is: passwords are argon2id hashes, session and tracking tokens are SHA-256 hashes, and hold-invoice secrets are encrypted with `SECRET_KEY`.
 
 ## Deploying (notes for S1)
 

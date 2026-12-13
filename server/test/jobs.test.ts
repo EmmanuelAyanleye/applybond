@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { sweep } from '../src/applications.ts'
 import { noFiberNode, type FiberClient } from '../src/fiber.ts'
 import { fromShannons, toShannons } from '../src/money.ts'
 import { client, errorOf, startServer } from './helpers.ts'
@@ -8,6 +9,7 @@ const cancelled: string[] = []
 let fiberUp = true
 const fiber: FiberClient = {
   ...noFiberNode,
+  invoiceStatus: async (hash) => (fiberUp ? (cancelled.includes(hash) ? 'cancelled' : 'received') : noFiberNode.invoiceStatus(hash)),
   cancelInvoice: async (hash) => {
     if (!fiberUp) return noFiberNode.cancelInvoice(hash)
     cancelled.push(hash)
@@ -190,15 +192,20 @@ describe('editing', () => {
       expect(await errorOf(await c.patch(`/api/jobs/${job.id}`, body({ title: 'Renamed', ...change })))).toEqual({
         status: 409,
         code: 'invalid_state',
-        message: 'The stake, review window and contact details are locked once people have applied.',
+        message: 'The stake, review window and contact details are locked once people have applied or are paying.',
       })
     }
   })
 
-  it('does not count an unpaid application as applying', async () => {
+  it('locks the terms while someone holds an open invoice, and frees them once it expires', async () => {
     const { c } = await employer()
     const job = await posted(c)
-    application(job.id, 'awaiting_stake', 'unpaid')
+    const hash = application(job.id, 'awaiting_stake', 'unpaid')
+    const view = async () => ((await (await c.get(`/api/jobs/${job.id}`)).json()) as { job: { termsLocked: boolean } }).job
+    expect((await view()).termsLocked).toBe(true)
+    expect(await errorOf(await c.patch(`/api/jobs/${job.id}`, body({ reviewWindowHours: 24 })))).toMatchObject({ status: 409, code: 'invalid_state' })
+    s.db.prepare('UPDATE applications SET invoice_expires_at = 0 WHERE payment_hash = ?').run(hash)
+    expect((await view()).termsLocked).toBe(false)
     expect((await c.patch(`/api/jobs/${job.id}`, body({ stake: { amount: '2', currency: 'CKB' } }))).status).toBe(200)
   })
 
@@ -240,17 +247,16 @@ describe('closing', () => {
     expect(await errorOf(await c.post(`/api/jobs/${job.id}/close`))).toMatchObject({ status: 409, code: 'invalid_state' })
   })
 
-  it('stays open with a clear error when Fiber is down and stakes are held', async () => {
+  it('closes even while Fiber is down, and returns the stakes once the node is back', async () => {
     const { c } = await employer()
     const job = await posted(c)
-    application(job.id, 'held', 'held')
+    const hash = application(job.id, 'held', 'held')
     fiberUp = false
     const res = await c.post(`/api/jobs/${job.id}/close`)
+    expect(await res.json()).toMatchObject({ job: { status: 'closed' }, refunded: 0, pending: 1 })
+    expect(s.db.prepare('SELECT status FROM applications WHERE payment_hash = ?').get(hash)).toEqual({ status: 'held' })
     fiberUp = true
-    expect(await errorOf(res)).toMatchObject({ status: 503, code: 'fiber_unavailable' })
-    const view = ((await (await fetch(`${s.base}/api/jobs/${job.id}`)).json()) as { job: Job }).job
-    expect(view.status).toBe('open')
-    // Once the node is back, closing again finishes the job.
-    expect(await (await c.post(`/api/jobs/${job.id}/close`)).json()).toMatchObject({ refunded: 1 })
+    await sweep({ db: s.db, fiber })
+    expect(s.db.prepare('SELECT status, stake_state FROM applications WHERE payment_hash = ?').get(hash)).toEqual({ status: 'closed', stake_state: 'refunded' })
   })
 })

@@ -57,6 +57,7 @@ type JobRow = {
   logo_type: string | null
   logo_version: number
   paid: number
+  open_invoices: number
   finished: number
   answered: number
 }
@@ -68,7 +69,9 @@ const SELECT = `
   SELECT j.*, e.logo_type, e.logo_version,
     (SELECT count(*) FROM applications a WHERE a.job_id = j.id AND a.stake_state != 'unpaid') AS paid,
     (SELECT count(*) FROM applications a WHERE a.job_id = j.id AND a.status IN ('accepted', 'rejected', 'spam', 'expired')) AS finished,
-    (SELECT count(*) FROM applications a WHERE a.job_id = j.id AND a.status IN ('accepted', 'rejected', 'spam')) AS answered
+    (SELECT count(*) FROM applications a WHERE a.job_id = j.id AND a.status IN ('accepted', 'rejected', 'spam')) AS answered,
+    (SELECT count(*) FROM applications o WHERE o.job_id = j.id AND o.status = 'awaiting_stake'
+      AND o.invoice_expires_at > CAST(unixepoch('subsec') * 1000 AS INTEGER)) AS open_invoices
   FROM jobs j
   JOIN employers e ON e.id = j.owner_id`
 
@@ -88,6 +91,8 @@ export function publicJob(row: JobRow) {
     status: row.status,
     responseRate: row.finished ? row.answered / row.finished : null,
     applications: row.paid,
+    // Someone who paid, or is paying, agreed to the stake, window and contact rule, so those can't change.
+    termsLocked: row.paid + row.open_invoices > 0,
     createdAt: new Date(row.created_at).toISOString(),
     logoUrl: row.logo_type ? logoUrl(row.owner_id, row.logo_version) : null,
   }
