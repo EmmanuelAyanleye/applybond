@@ -103,7 +103,7 @@ export function applicationRoutes(deps: Deps) {
       input.name,
       input.email,
       input.telegram,
-      input.cvUrl,
+      input.cvUrl ?? `/api/applications/${id}/cv`,
       input.note,
       job.stake_shannons,
       job.stake_currency,
@@ -116,6 +116,16 @@ export function applicationRoutes(deps: Deps) {
       now,
       now,
     )
+      && (input.cvFile
+        ? db.prepare('INSERT INTO cv_files (application_id, name, type, size, data, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+            id,
+            input.cvFile.name,
+            input.cvFile.type,
+            input.cvFile.data.length,
+            input.cvFile.data,
+            now,
+          )
+        : true)
     }
     try {
       save()
@@ -134,6 +144,23 @@ export function applicationRoutes(deps: Deps) {
     const row = trackedApplication(db, req)
     await syncApplication(deps, row.id)
     res.json({ application: publicApplication(applicationRow(db, row.id)) })
+  })
+
+  // The uploaded CV, for the job's employer only, and only once the stake is paid (that's when they can see it).
+  // Always a download, never shown inline, so a file can't run anything on the site.
+  router.get('/applications/:applicationId/cv', signedIn, (req, res) => {
+    const row = db.prepare(`${SELECT} WHERE a.id = ?`).get(String(req.params.applicationId ?? '')) as ApplicationRow | undefined
+    if (!row || row.owner_id !== res.locals.employer.id || row.status === 'awaiting_stake' || row.status === 'abandoned') throw missing()
+    const file = db.prepare('SELECT name, type, data FROM cv_files WHERE application_id = ?').get(row.id) as
+      | { name: string; type: string; data: Uint8Array }
+      | undefined
+    if (!file) throw missing()
+    const ascii = file.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_')
+    res.setHeader('Content-Type', file.type)
+    res.setHeader('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(file.name)}`)
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox")
+    res.setHeader('Cache-Control', 'private, no-store')
+    res.send(Buffer.from(file.data))
   })
 
   router.post('/applications/:applicationId/withdraw', async (req, res) => {

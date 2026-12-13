@@ -301,7 +301,7 @@ describe('what an applicant sends', () => {
     const { job } = await employerWithJob()
     const a = (await (await client(s.base).post(`/api/jobs/${job.id}/applications`, applicant)).json()) as { application: object }
     expect(Object.keys(a.application).sort()).toEqual(
-      ['company', 'createdAt', 'cvUrl', 'decisionReason', 'email', 'id', 'jobId', 'jobTitle', 'name', 'note', 'reviewDeadline', 'stake', 'status', 'telegram', 'updatedAt'].sort(),
+      ['company', 'createdAt', 'cvFile', 'cvUrl', 'decisionReason', 'email', 'id', 'jobId', 'jobTitle', 'name', 'note', 'reviewDeadline', 'stake', 'status', 'telegram', 'updatedAt'].sort(),
     )
   })
 })
