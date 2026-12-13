@@ -9,7 +9,7 @@ CREATE TABLE charity_forwards (
   status TEXT NOT NULL CHECK (status IN ('pending', 'sent', 'failed')),
   created_at INTEGER NOT NULL,
   sent_at INTEGER
-);
+) STRICT;
 CREATE INDEX charity_forwards_pending ON charity_forwards (created_at) WHERE status = 'pending';
 
 -- The transfer a spam stake is part of. forward_tx_hash is only set once that transfer is on chain.

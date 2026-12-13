@@ -35,17 +35,19 @@ export function migrate(db: Db): string[] {
     name TEXT NOT NULL,
     applied_at INTEGER NOT NULL
   )`)
-  const applied = new Set(
-    (db.prepare('SELECT version FROM schema_migrations').all() as { version: number }[]).map((r) => r.version),
-  )
   const files = readdirSync(MIGRATIONS)
     .filter((f) => /^\d{3}_[a-z0-9_]+\.sql$/.test(f))
     .sort()
+  const isApplied = db.prepare('SELECT 1 FROM schema_migrations WHERE version = ?')
   const ran: string[] = []
   for (const file of files) {
     const version = Number(file.slice(0, 3))
-    if (applied.has(version)) continue
+    // Checked after taking the write lock, so two servers starting together can't both run the same file.
     db.exec('BEGIN IMMEDIATE')
+    if (isApplied.get(version)) {
+      db.exec('COMMIT')
+      continue
+    }
     try {
       db.exec(readFileSync(join(MIGRATIONS, file), 'utf8'))
       db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)').run(version, file, Date.now())

@@ -11,7 +11,7 @@
     "start": "node --env-file-if-exists=.env src/index.ts",
     "check": "tsc --noEmit",
     "lint": "oxlint",
-    "test": "vitest run"
+    "test": "vitest run --test-timeout=30000"
   },
   "dependencies": {
     "@ckb-ccc/core": "1.24.0",

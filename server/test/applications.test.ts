@@ -92,6 +92,12 @@ describe('applying', () => {
     expect(await errorOf(res)).toEqual({ status: 400, code: 'bad_request', message })
   })
 
+  it('refuses a note with a NUL in it, instead of cutting the rest off', async () => {
+    const { job } = await employerWithJob()
+    const res = await client(s.base).post(`/api/jobs/${job.id}/applications`, { ...applicant, note: 'Short note\u0000 rest of my long note' })
+    expect(await errorOf(res)).toMatchObject({ status: 400, code: 'bad_request', message: expect.stringMatching(/hidden control character/) })
+  })
+
   it('accepts an application that leaves out the optional contact field entirely', async () => {
     const { job } = await employerWithJob()
     const { telegram: _t, ...withoutTelegram } = applicant
