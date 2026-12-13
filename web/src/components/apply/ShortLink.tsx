@@ -23,7 +23,13 @@ export function ShortLink({ applicationId, token }: { applicationId: string; tok
     }
   }
 
-  if (code) return <CopyField value={`${window.location.origin}/t/${code}`} label="short tracking link" />
+  // Full width, so a long link is cut with "…" in its box rather than pushing the page sideways on a phone.
+  if (code)
+    return (
+      <div className="w-full min-w-0">
+        <CopyField value={`${window.location.origin}/t/${code}`} label="short tracking link" />
+      </div>
+    )
   return (
     <div className="flex flex-col items-start gap-2">
       <Button size="sm" variant="secondary" onClick={shorten} loading={busy}>
