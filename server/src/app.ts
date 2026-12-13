@@ -1,5 +1,5 @@
 import express from 'express'
-import type { Config } from './config.ts'
+import { isLocalHost, type Config } from './config.ts'
 import type { Db } from './db/index.ts'
 import { requireCsrf } from './auth/csrf.ts'
 import { errorHandler, unknownRoute } from './errors.ts'
@@ -34,8 +34,7 @@ export function createApp(deps: Deps) {
   api.use(healthRoutes(deps), authRoutes(deps), employerRoutes(deps), jobRoutes(deps), applicationRoutes(deps))
   // The pay button for local development: never in production, never with a real node, and only on a server
   // that listens on this machine alone, so a demo left running in development mode can't be paid for free.
-  const local = ['127.0.0.1', 'localhost', '::1'].includes(deps.config.HOST)
-  if (deps.config.NODE_ENV !== 'production' && 'pay' in deps.fiber && local) {
+  if (deps.config.NODE_ENV !== 'production' && 'pay' in deps.fiber && isLocalHost(deps.config.HOST)) {
     api.use(devRoutes(deps as Deps & { fiber: ReturnType<typeof fakeFiber> }))
   }
   api.use(unknownRoute)

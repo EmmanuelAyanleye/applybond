@@ -127,7 +127,7 @@ Every request to `/api` passes through, in order:
 - **Applying** is limited per IP per hour (`APPLY_LIMIT_PER_HOUR`), since an application is free until its stake is paid. The job is read again just before the application is saved: if it closed, or its stake, window or contact rule changed while the invoice was being made, the invoice is cancelled and the answer is `409 job_closed`.
 - **What applicants send** is cleaned like all text (see `src/validate.ts`). Emails follow one strict rule, and the CV link must be a public `http(s)` page with a real domain name: no IP address, `localhost`, one-word host or `user:password@`. It's stored the way browsers read it, so a look-alike Unicode domain shows as `xn--…`.
 - **Fiber** sits behind `src/fiber.ts`:
-  - `FIBER_MODE=fake` is an in-memory stand-in that keeps a real node's rules (a settled stake can't be cancelled, and settling needs the right secret). With it, outside production, and only on a server listening on this machine alone (`HOST` 127.0.0.1, localhost or ::1), `POST /dev/fiber/pay { applicationId }` plays the applicant paying.
+  - `FIBER_MODE=fake` is an in-memory stand-in that keeps a real node's rules (a settled stake can't be cancelled, and settling needs the right secret). It's the default only on a server listening on this machine alone (`HOST` 127.0.0.1, localhost or ::1), and refused anywhere else, as is running without `SECRET_KEY`. With it, outside production, and only on a server listening on this machine alone (`HOST` 127.0.0.1, localhost or ::1), `POST /dev/fiber/pay { applicationId }` plays the applicant paying.
   - `off` refuses anything that moves a stake.
   - The real node client comes with the integration work.
 
