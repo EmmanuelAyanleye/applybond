@@ -12,6 +12,8 @@ let timer: ReturnType<typeof setTimeout> | null = null
 let latest = 0
 let inFlight = false
 
+const RETRY_MS = 3_000
+
 async function poll() {
   const run = ++latest
   inFlight = true
@@ -20,7 +22,14 @@ async function poll() {
     const h = await api.health()
     next = { status: h.fiber.connected ? 'up' : 'fiber_down', network: h.fiber.network }
   } catch {
-    next = { ...current, status: 'api_down' }
+    // One missed check (a server restarting for a few seconds) shouldn't raise the banner: ask once more first.
+    await new Promise((r) => setTimeout(r, RETRY_MS))
+    try {
+      const h = await api.health()
+      next = { status: h.fiber.connected ? 'up' : 'fiber_down', network: h.fiber.network }
+    } catch {
+      next = { ...current, status: 'api_down' }
+    }
   }
   // A slower, older check must not overwrite a newer one.
   if (run !== latest) return

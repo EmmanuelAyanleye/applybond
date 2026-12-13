@@ -2,13 +2,14 @@ import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { api } from '../api'
 import { ApiError, errorMessage } from '../api/errors'
-import type { Application, ApplyInput, ApplyResult, Job } from '../api/types'
+import type { Application, ApplyInput, ApplyResult, CvUpload, Job } from '../api/types'
 import { useQuery } from '../api/useQuery'
 import { InvoicePanel } from '../components/apply/InvoicePanel'
 import { JobTags } from '../components/jobs/JobTags'
 import { Button, ButtonLink } from '../components/ui/Button'
 import { Input, Textarea } from '../components/ui/Field'
 import { CopyField } from '../components/ui/CopyField'
+import { CvFilePicker } from '../components/apply/CvFilePicker'
 import { ShortLink } from '../components/apply/ShortLink'
 import { StakeLockCard } from '../components/ui/StakeLockCard'
 import { cn } from '../lib/cn'
@@ -152,15 +153,16 @@ function Stepper({ current }: { current: Step }) {
 
 function DetailsForm({ job, onApplied }: { job: Job; onApplied: (r: ApplyResult) => void }) {
   const [values, setValues] = useState<ApplyInput>(empty)
+  const [cvFile, setCvFile] = useState<(CvUpload & { size: number }) | null>(null)
   const [touched, setTouched] = useState<Partial<Record<keyof ApplyInput, boolean>>>({})
   const [agreed, setAgreed] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
   const [submitting, setSubmitting] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
-  const errors = validateApplication(values, job.contactRequired)
+  const errors = validateApplication({ ...values, cvFile }, job.contactRequired)
   const show = (k: keyof ApplyInput) => (touched[k] ? errors[k] : undefined)
-  const bind = (k: keyof ApplyInput) => ({
+  const bind = (k: Exclude<keyof ApplyInput, 'cvFile'>) => ({
     value: values[k],
     onChange: (e: { target: { value: string } }) => setValues((v) => ({ ...v, [k]: e.target.value })),
     onBlur: () => setTouched((t) => ({ ...t, [k]: true })),
@@ -189,6 +191,7 @@ function DetailsForm({ job, onApplied }: { job: Job; onApplied: (r: ApplyResult)
           telegram: values.telegram.trim(),
           cvUrl: values.cvUrl.trim(),
           note: values.note.trim(),
+          cvFile: cvFile ? { name: cvFile.name, type: cvFile.type, data: cvFile.data } : null,
         }),
       )
     } catch (err) {
@@ -236,10 +239,11 @@ function DetailsForm({ job, onApplied }: { job: Job; onApplied: (r: ApplyResult)
         inputMode="url"
         placeholder="https://"
         maxLength={LIMITS.cvUrl}
-        hint="A PDF, LinkedIn, GitHub or portfolio page."
-        required
+        hint="A LinkedIn, GitHub, portfolio or online CV page."
+        optional
         {...bind('cvUrl')}
       />
+      <CvFilePicker value={cvFile} onChange={setCvFile} />
       <div className="flex flex-col gap-1.5">
         <Textarea
           label="Why this role?"

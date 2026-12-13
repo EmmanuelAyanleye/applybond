@@ -1,6 +1,7 @@
 import { createFakeApi } from './fake'
 import { createHttpApi } from './http'
-import type { ApiClient } from './types'
+import { BASE } from './http'
+import type { ApiClient, Application } from './types'
 
 const asked = import.meta.env.VITE_API_MODE
 
@@ -8,3 +9,6 @@ const asked = import.meta.env.VITE_API_MODE
 export const apiMode: 'fake' | 'http' = asked === 'fake' || asked === 'http' ? asked : import.meta.env.DEV ? 'fake' : 'http'
 
 export const api: ApiClient = apiMode === 'http' ? createHttpApi() : createFakeApi()
+
+// Where the employer downloads an uploaded CV. Their session cookie goes with it, so only they can open it.
+export const cvDownloadUrl = (a: Application) => a.cvFileUrl ?? `${BASE}/applications/${encodeURIComponent(a.id)}/cv`

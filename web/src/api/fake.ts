@@ -131,6 +131,7 @@ function seed(): Store {
       email: j.contactRequired === 'telegram' ? null : `${name.toLowerCase().split(' ')[0]}@example.com`,
       telegram: j.contactRequired === 'email' ? null : `@${name.toLowerCase().split(' ')[0]}_dev`,
       cvUrl: 'https://example.com/cv.pdf',
+      cvFile: null,
       note,
       status,
       stake: { ...j.stake, state, paymentHash: `0x${randomHex(32)}` },
@@ -631,6 +632,7 @@ export function createFakeApi(): ApiClient {
       const job = db().jobs.find((j) => j.id === jobId)
       if (!job) throw new ApiError('not_found', 'That job does not exist.', 404)
       if (job.status !== 'open') throw new ApiError('job_closed', 'This job is no longer taking applications.', 409)
+      if (!input.cvUrl.trim() && !input.cvFile) throw new ApiError('bad_request', 'Add a link to your CV or portfolio, or upload your CV.', 400)
       const now = Date.now()
       const a: StoredApplication = {
         id: id('app'),
@@ -639,7 +641,10 @@ export function createFakeApi(): ApiClient {
         company: job.company,
         name: required(input.name, 'Name', 80),
         ...contactDetails(input, job.contactRequired),
-        cvUrl: webUrl(required(input.cvUrl, 'CV link', 500)),
+        cvUrl: input.cvUrl.trim() ? webUrl(required(input.cvUrl, 'CV link', 500)) : null,
+        cvFile: input.cvFile ? { name: input.cvFile.name, size: Math.floor((input.cvFile.data.length * 3) / 4), type: input.cvFile.type } : null,
+        // Kept in the browser only when small, since storage here is limited.
+        cvFileUrl: input.cvFile && input.cvFile.data.length < 1_400_000 ? `data:${input.cvFile.type};base64,${input.cvFile.data}` : undefined,
         note: required(input.note, 'Note', 2000),
         status: 'awaiting_stake',
         stake: { ...job.stake, state: 'unpaid', paymentHash: `0x${randomHex(32)}` },
