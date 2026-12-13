@@ -72,6 +72,7 @@ export function InvoicePanel({ invoice, applicationId, token, stake, onHeld, onR
     }
   }
   const canUseOurNode = payerLimit !== null && Number(stake.amount) <= Number(payerLimit.amount)
+  const overOurLimit = payerLimit !== null && !canUseOurNode
 
   useEffect(() => {
     if (abandoned) return
@@ -211,6 +212,15 @@ export function InvoicePanel({ invoice, applicationId, token, stake, onHeld, onR
           </div>
           {payError && <p className="text-small text-spam-ink">{payError}</p>}
         </div>
+      )}
+
+      {overOurLimit && payerLimit && (
+        <p className="rounded-md border border-dashed border-line-strong p-4 text-small text-muted">
+          <span className="mono-label text-chain">No Fiber wallet?</span>
+          <br />
+          Our testnet node pays stakes of up to {payerLimit.amount} CKB, and this one is {stake.amount} CKB. Pay it from your own
+          Fiber node on testnet.
+        </p>
       )}
 
       {apiMode === 'fake' && (

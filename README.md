@@ -12,7 +12,7 @@ Built for the Nervos "Show Me the Use Case" Fiber hackathon.
 
 **Live on CKB testnet:** https://applybond.vercel.app
 
-This is the real system: the API, a Fiber node and the charity forwarder run on our server, and every stake is a real hold invoice on testnet. If you don't have a Fiber wallet, press **Pay with our testnet node** on the stake step, and our own testnet node pays it for you (stakes up to 20 CKB; testnet CKB has no real value).
+This is the real system: the API, a Fiber node and the charity forwarder run on our server, and every stake is a real hold invoice on testnet. If you don't have a Fiber wallet, press **Pay with our testnet node** on the stake step, and our own testnet node pays it for you (stakes up to 100 CKB; testnet CKB has no real value).
 
 A demo copy that runs entirely in your browser, with a "simulate payment" button, is at https://applybond-review.netlify.app.
 
