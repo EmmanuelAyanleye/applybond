@@ -29,6 +29,7 @@ const schema = z
     APPLY_LIMIT_PER_HOUR: z.coerce.number().int().min(1).default(20),
     // CV uploads read at once, across all visitors, and the most unpaid applications' files can take on disk.
     UPLOADS_AT_ONCE: z.coerce.number().int().min(1).max(20).default(3),
+    UPLOAD_READ_SECONDS: z.coerce.number().int().min(1).max(300).default(60),
     UNPAID_CV_LIMIT_MB: z.coerce.number().int().min(10).default(500),
     // off: no node, nothing that moves a stake can run. fake: an in-memory stand-in for development and tests.
     // rpc: a real fnn node at FIBER_RPC_URL.
