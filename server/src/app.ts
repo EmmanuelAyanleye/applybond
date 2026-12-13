@@ -7,6 +7,7 @@ import type { FiberClient } from './fiber.ts'
 import { authRoutes } from './routes/auth.ts'
 import { employerRoutes, logoUploadRoute } from './routes/employer.ts'
 import { healthRoutes } from './routes/health.ts'
+import { jobRoutes } from './routes/jobs.ts'
 import { corsHeaders, noStore, originCheck, rateLimits, requireJson, securityHeaders } from './security.ts'
 
 export type Deps = { config: Config; db: Db; fiber: FiberClient }
@@ -27,7 +28,7 @@ export function createApp(deps: Deps) {
   api.use(securityHeaders, noStore, corsHeaders(deps.config), ...rateLimits(deps.config), originCheck(deps.config), requireJson, requireCsrf(deps.config))
   api.use(logoUploadRoute(deps))
   api.use(express.json({ limit: BODY_LIMIT, strict: true }))
-  api.use(healthRoutes(deps), authRoutes(deps), employerRoutes(deps))
+  api.use(healthRoutes(deps), authRoutes(deps), employerRoutes(deps), jobRoutes(deps))
   api.use(unknownRoute)
 
   app.use('/api', api)

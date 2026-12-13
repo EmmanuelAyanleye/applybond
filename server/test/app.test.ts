@@ -27,14 +27,14 @@ describe('health', () => {
   })
 
   it('reports a Fiber node that is up', async () => {
-    const up = await startServer({}, { status: async () => ({ connected: true, nodeId: '02abc' }) })
+    const up = await startServer({}, { ...noFiberNode, status: async () => ({ connected: true, nodeId: '02abc' }) })
     const body = await (await fetch(`${up.base}/api/health`)).json()
     expect(body.fiber).toEqual({ connected: true, nodeId: '02abc', network: 'testnet' })
     await up.close()
   })
 
   it('answers in time when the Fiber node hangs', async () => {
-    const stuck = await startServer({}, { status: () => new Promise(() => {}) })
+    const stuck = await startServer({}, { ...noFiberNode, status: () => new Promise(() => {}) })
     const started = Date.now()
     const res = await fetch(`${stuck.base}/api/health`)
     expect(res.status).toBe(200)
@@ -44,7 +44,7 @@ describe('health', () => {
   })
 
   it('stays up when the Fiber check itself fails', async () => {
-    const broken = await startServer({}, { status: async () => Promise.reject(new Error('rpc down')) })
+    const broken = await startServer({}, { ...noFiberNode, status: async () => Promise.reject(new Error('rpc down')) })
     const res = await fetch(`${broken.base}/api/health`)
     expect(res.status).toBe(200)
     expect((await res.json()).fiber.connected).toBe(false)
