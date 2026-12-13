@@ -196,6 +196,17 @@ describe('the schema refuses impossible data', () => {
       expect(() => db.exec("UPDATE spam_log SET forwarded_at = 2 WHERE id = 's1'")).toThrow(/recorded once/)
       expect(db.prepare("SELECT forward_tx_hash, forwarded_at FROM spam_log WHERE id = 's1'").get()).toEqual({ forward_tx_hash: '0xaaa', forwarded_at: 1 })
     })
+
+    it('keeps a forwarded stake tied to its transfer, and a sent transfer as it was', () => {
+      db.exec("INSERT INTO charity_forwards (id, tx_hash, raw_tx, to_address, amount_shannons, status, created_at) VALUES (1, '0xaaa', '{}', 'ckt1x', 500000000, 'pending', 1)")
+      db.exec("UPDATE spam_log SET forward_id = 1 WHERE id = 's1'")
+      db.exec("UPDATE charity_forwards SET status = 'sent', sent_at = 2 WHERE id = 1")
+      db.exec("UPDATE spam_log SET forward_tx_hash = '0xaaa', forwarded_at = 2 WHERE id = 's1'")
+      expect(() => db.exec("UPDATE spam_log SET forward_id = NULL WHERE id = 's1'")).toThrow(/recorded once/)
+      expect(() => db.exec("UPDATE charity_forwards SET amount_shannons = 1 WHERE id = 1")).toThrow(/cannot be changed/)
+      expect(() => db.exec("UPDATE charity_forwards SET status = 'failed' WHERE id = 1")).toThrow(/cannot be changed/)
+      expect(() => db.exec('DELETE FROM charity_forwards')).toThrow(/permanent/)
+    })
   })
 
   describe('applications', () => {
