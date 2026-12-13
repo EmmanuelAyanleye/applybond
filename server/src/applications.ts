@@ -178,9 +178,10 @@ async function syncUnpaid({ db, fiber }: Pick<Deps, 'db' | 'fiber'>, row: Applic
       "UPDATE applications SET status = 'closed', stake_state = 'refunded', refund_ms = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_stake'",
     ).run(ms, now, row.id)
   } else if (status === 'received') {
+    // paid_at is taken after Fiber answers, so a notification read during the call can't hide this payment.
     db.prepare(
-      "UPDATE applications SET status = 'held', stake_state = 'held', review_deadline = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_stake'",
-    ).run(now + row.review_window_hours * HOUR, now, row.id)
+      "UPDATE applications SET status = 'held', stake_state = 'held', review_deadline = ?, paid_at = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_stake'",
+    ).run(now + row.review_window_hours * HOUR, now, now, row.id)
   } else if (status === 'expired' || status === 'cancelled' || (status === 'open' && (now >= row.invoice_expires_at || row.job_status === 'closed'))) {
     // Cancelling costs nothing and makes sure nothing paid at the last moment stays locked.
     if (status !== 'cancelled') await fiber.cancelInvoice(row.payment_hash)
