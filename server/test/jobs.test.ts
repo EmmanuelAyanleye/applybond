@@ -192,7 +192,7 @@ describe('editing', () => {
       expect(await errorOf(await c.patch(`/api/jobs/${job.id}`, body({ title: 'Renamed', ...change })))).toEqual({
         status: 409,
         code: 'invalid_state',
-        message: 'The stake, review window and contact details are locked once people have applied or are paying.',
+        message: 'The stake, review window and contact details are locked while someone’s stake is held or being paid.',
       })
     }
   })
@@ -207,6 +207,14 @@ describe('editing', () => {
     s.db.prepare('UPDATE applications SET invoice_expires_at = 0 WHERE payment_hash = ?').run(hash)
     expect((await view()).termsLocked).toBe(false)
     expect((await c.patch(`/api/jobs/${job.id}`, body({ stake: { amount: '2', currency: 'CKB' } }))).status).toBe(200)
+  })
+
+  it('frees the terms once every stake is settled', async () => {
+    const { c } = await employer()
+    const job = await posted(c)
+    application(job.id, 'rejected', 'refunded')
+    application(job.id, 'spam', 'settled')
+    expect((await c.patch(`/api/jobs/${job.id}`, body({ stake: { amount: '3', currency: 'CKB' } }))).status).toBe(200)
   })
 
   it('refuses to edit a closed job', async () => {
@@ -289,6 +297,19 @@ describe('reopening', () => {
     fiberUp = true
     await sweep({ db: s.db, fiber })
     expect(s.db.prepare('SELECT status FROM applications WHERE payment_hash = ?').get(hash)).toEqual({ status: 'closed' })
+    expect((await c.post(`/api/jobs/${job.id}/reopen`)).status).toBe(200)
+  })
+
+  it('waits for an unpaid invoice from before the close to be cancelled', async () => {
+    const { c } = await employer()
+    const job = await posted(c)
+    const hash = application(job.id, 'awaiting_stake', 'unpaid')
+    fiberUp = false
+    await c.post(`/api/jobs/${job.id}/close`)
+    expect(s.db.prepare('SELECT status FROM applications WHERE payment_hash = ?').get(hash)).toEqual({ status: 'awaiting_stake' })
+    expect(await errorOf(await c.post(`/api/jobs/${job.id}/reopen`))).toMatchObject({ status: 409, message: expect.stringMatching(/still being refunded/) })
+    fiberUp = true
+    await sweep({ db: s.db, fiber })
     expect((await c.post(`/api/jobs/${job.id}/reopen`)).status).toBe(200)
   })
 

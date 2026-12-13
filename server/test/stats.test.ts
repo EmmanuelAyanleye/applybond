@@ -126,6 +126,17 @@ describe('spam log', () => {
     expect((await stats()).forwarding.waiting).toEqual({ count: db.n, amount: String(db.t / 1e8) })
   })
 
+  it('stops counting a batch as waiting once it is signed and on its way', async () => {
+    const before = (await stats()).forwarding.waiting
+    const row = s.db.prepare('SELECT id, amount_shannons FROM spam_log WHERE forward_tx_hash IS NULL AND forward_id IS NULL LIMIT 1').get() as { id: string; amount_shannons: number }
+    const f = s.db
+      .prepare("INSERT INTO charity_forwards (tx_hash, raw_tx, to_address, amount_shannons, status, created_at) VALUES (?, '{}', ?, ?, 'pending', ?)")
+      .run(`0x${'ef'.repeat(32)}`, CHARITY, row.amount_shannons, Date.now())
+    s.db.prepare('UPDATE spam_log SET forward_id = ? WHERE id = ?').run(f.lastInsertRowid, row.id)
+    expect((await stats()).forwarding.waiting.count).toBe(before.count - 1)
+    s.db.prepare('UPDATE spam_log SET forward_id = NULL WHERE id = ?').run(row.id)
+  })
+
   it('pages newest first without overlap or gaps', async () => {
     const all: string[] = []
     let p = await log('?limit=7')

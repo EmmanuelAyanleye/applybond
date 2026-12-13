@@ -112,11 +112,12 @@ describe('demo backend', () => {
     const fresh = await api.createJob(base)
     const edited = await api.updateJob(fresh.id, { ...base, title: 'T2', stake: { amount: '7', currency: 'CKB' }, contactRequired: 'both' })
     check('edit with no applicants changes terms', edited.title === 'T2' && edited.stake.amount === '7' && edited.contactRequired === 'both')
-    const fe1 = (await api.myJobs()).find((j) => j.id === 'job_fe01')!
+    // Terms lock while a stake is held on the job.
+    const fe1 = (await api.myJobs()).find((j) => j.termsLocked)!
     const keep = { title: 'Renamed', company: fe1.company, description: fe1.description, location: fe1.location, field: fe1.field, type: fe1.type, workplace: fe1.workplace, stake: fe1.stake, reviewWindowHours: fe1.reviewWindowHours, contactRequired: fe1.contactRequired }
-    check('edit text with applicants allowed', (await api.updateJob('job_fe01', keep)).title === 'Renamed')
-    await expectError('stake locked with applicants', () => api.updateJob('job_fe01', { ...keep, stake: { amount: '1', currency: 'CKB' } }), 'invalid_state')
-    await expectError('window locked with applicants', () => api.updateJob('job_fe01', { ...keep, reviewWindowHours: 24 }), 'invalid_state')
+    check('edit text with applicants allowed', (await api.updateJob(fe1.id, keep)).title === 'Renamed')
+    await expectError('stake locked with applicants', () => api.updateJob(fe1.id, { ...keep, stake: { amount: '1', currency: 'CKB' } }), 'invalid_state')
+    await expectError('window locked with applicants', () => api.updateJob(fe1.id, { ...keep, reviewWindowHours: 24 }), 'invalid_state')
     await expectError('edit unknown job', () => api.updateJob('job_nope', keep), 'not_found')
     const prof = await api.updateProfile({ name: ' New Name ', company: 'NewCo' })
     check('profile updated and trimmed', prof.name === 'New Name' && prof.company === 'NewCo' && !('passwordHash' in prof))

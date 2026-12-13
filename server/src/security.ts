@@ -75,6 +75,32 @@ export function visitorIp(config: Config): RequestHandler {
   }
 }
 
+export const busy = () => new HttpError(429, 'rate_limited', 'A lot of CVs are being uploaded right now. Wait a few seconds and try again.')
+
+// Each upload sits in memory a few times over while it's read and checked (the body, the JSON, the file), so only
+// a few large bodies are read at once, across every visitor. Small ones, like an application with only a link, pass.
+export function uploadGate(atOnce: number): RequestHandler {
+  let active = 0
+  return (req, res, next) => {
+    const large = req.headers['transfer-encoding'] !== undefined || Number(req.headers['content-length'] ?? 0) > 64 * 1024
+    if (!large) return next()
+    if (active >= atOnce) {
+      res.set('Retry-After', '5')
+      return next(busy())
+    }
+    active++
+    let released = false
+    const release = () => {
+      if (released) return
+      released = true
+      active--
+    }
+    res.on('finish', release)
+    res.on('close', release)
+    next()
+  }
+}
+
 const tooMany = () => new HttpError(429, 'rate_limited', 'Too many requests. Wait a minute and try again.')
 
 // One budget for every request, and a smaller one for writes, per client IP.

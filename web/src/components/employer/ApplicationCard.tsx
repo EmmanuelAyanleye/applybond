@@ -102,16 +102,25 @@ export function ApplicationCard({ app, now, onDecide }: { app: Application; now:
               ) : (
                 <span className="break-all text-muted">{app.cvUrl}</span>
               ))}
-            {app.cvFile && (
-              <a
-                href={cvDownloadUrl(app)}
-                download={app.cvFile.name}
-                className="block truncate text-ink underline-offset-4 hover:text-brand-ink hover:underline"
-                title={app.cvFile.name}
-              >
-                Download CV ({app.cvFile.type === 'application/pdf' ? 'PDF' : 'Word'} · {fileSize(app.cvFile.size)}) ↓
-              </a>
-            )}
+            {app.cvFile &&
+              (() => {
+                const href = cvDownloadUrl(app)
+                const label = `${app.cvFile.type === 'application/pdf' ? 'PDF' : 'Word'} · ${fileSize(app.cvFile.size)}`
+                return href ? (
+                  <a
+                    href={href}
+                    download={app.cvFile.name}
+                    className="block truncate text-ink underline-offset-4 hover:text-brand-ink hover:underline"
+                    title={app.cvFile.name}
+                  >
+                    Download CV ({label}) ↓
+                  </a>
+                ) : (
+                  <span className="block truncate text-muted" title={app.cvFile.name}>
+                    {app.cvFile.name} ({label}) · not kept in the demo
+                  </span>
+                )
+              })()}
           </div>
         </Row>
       </dl>
