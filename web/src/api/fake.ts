@@ -802,6 +802,13 @@ export function createFakeApi(): ApiClient {
         settledToCharity: { count: log.length, amount: String(log.reduce((t, e) => t + Number(e.amount), 0)) },
         medianRefundSeconds: refunded.length ? 3.4 : null,
         charityAddress: null,
+        forwarding: {
+          waiting: {
+            count: log.filter((e) => !e.forwardTxHash).length,
+            amount: String(log.filter((e) => !e.forwardTxHash).reduce((t, e) => t + Number(e.amount), 0)),
+          },
+          batchMinimum: '61',
+        },
         updatedAt: iso(Date.now()),
       }
     },

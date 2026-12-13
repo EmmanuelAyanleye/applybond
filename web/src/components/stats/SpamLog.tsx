@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api } from '../../api'
 import { errorMessage } from '../../api/errors'
-import { spamStatuses, spamWindows, type SpamLogQuery } from '../../api/types'
+import { spamStatuses, spamWindows, type SpamLogQuery, type Stats } from '../../api/types'
 import { useQuery } from '../../api/useQuery'
 import { cn } from '../../lib/cn'
 import { formatAgo } from '../../lib/format'
@@ -16,7 +16,7 @@ import { Segmented } from '../ui/Segmented'
 const PAGE = 20
 
 const windowLabels: Record<(typeof spamWindows)[number], string> = { '7d': 'Last 7 days', '30d': 'Last 30 days', all: 'All time' }
-const statusLabels: Record<(typeof spamStatuses)[number], string> = { all: 'Any status', waiting: 'Waiting to forward', sent: 'Sent to charity' }
+const statusLabels: Record<(typeof spamStatuses)[number], string> = { all: 'Any status', waiting: 'Waiting for batch', sent: 'Sent to charity' }
 
 const pick = <T extends string>(value: string | null, allowed: readonly T[], fallback: T): T =>
   allowed.includes(value as T) ? (value as T) : fallback
@@ -28,7 +28,10 @@ const cleanHash = (value: string) => value.replace(/^\s*0[xX]/, '0x').replace(/[
 const ckb = (amount: string) => `${Number(amount).toLocaleString('en', { maximumFractionDigits: 8 })} CKB`
 
 // The public log in numbered pages. Filters and the page live in the URL, so any view can be shared as a link.
-export function SpamLog({ charityAddress }: { charityAddress: string | null }) {
+export function SpamLog({ charityAddress, forwarding }: { charityAddress: string | null; forwarding: Stats['forwarding'] | null }) {
+  const waiting = forwarding ? Number(forwarding.waiting.amount) : 0
+  const batch = forwarding ? Number(forwarding.batchMinimum) : 61
+  const progress = `${ckb(String(waiting))} of ${batch} CKB`
   const [params, setParams] = useSearchParams()
   const jobId = params.get('job') ?? ''
   const since = pick(params.get('since'), spamWindows, 'all')
@@ -203,6 +206,29 @@ export function SpamLog({ charityAddress }: { charityAddress: string | null }) {
         </div>
       )}
 
+      {forwarding && waiting > 0 && (
+        <div className="flex flex-col gap-3 rounded-lg border border-held-ink/30 bg-held/30 p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-small font-semibold text-ink">Next transfer to the charity</p>
+            <p className="font-mono text-small text-held-ink">{progress}</p>
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Spam stakes collected for the next transfer"
+            aria-valuemin={0}
+            aria-valuemax={batch}
+            aria-valuenow={Math.min(waiting, batch)}
+            className="h-2 overflow-hidden rounded-full bg-line"
+          >
+            <div className="h-full rounded-full bg-held-ink transition-[width]" style={{ width: `${Math.min(100, (waiting / batch) * 100)}%` }} />
+          </div>
+          <p className="text-caption text-muted">
+            A CKB transfer can't be smaller than {batch} CKB, so spam stakes are collected and sent on chain together once they reach{' '}
+            {batch} CKB.
+          </p>
+        </div>
+      )}
+
       {entries.length > 0 && (
         <ol className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {entries.map((e) => (
@@ -233,7 +259,7 @@ export function SpamLog({ charityAddress }: { charityAddress: string | null }) {
                   <HashChip value={e.forwardTxHash} kind="Forward" />
                 ) : (
                   <span className="mono-label inline-flex items-center rounded-md border border-dashed border-line-strong px-2.5 text-muted">
-                    Forward pending
+                    {forwarding ? `Next batch · ${progress}` : 'Forward pending'}
                   </span>
                 )}
               </div>
