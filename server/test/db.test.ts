@@ -158,6 +158,15 @@ describe('the schema refuses impossible data', () => {
     expect(() => insert.run(1, now)).not.toThrow()
   })
 
+  it('refuses a charity transfer that is a fraction of a shannon', () => {
+    const insert = db.prepare(
+      "INSERT INTO charity_forwards (tx_hash, raw_tx, to_address, amount_shannons, status, created_at) VALUES ('0x1', '{}', 'ckt1x', ?, 'pending', ?)",
+    )
+    expect(() => insert.run(6_100_000_000.5, now)).toThrow(/cannot store/)
+    expect(() => insert.run(6_100_000_000, 'now')).toThrow(/cannot store/)
+    expect(() => insert.run(6_100_000_000, now)).not.toThrow()
+  })
+
   describe('applications', () => {
     beforeEach(() => job())
 
