@@ -31,7 +31,7 @@ const sha256 = (value: string | Buffer) => createHash('sha256').update(value).di
 const missing = () => notFound('We could not find that application.')
 
 // The tracking token is the applicant's only key. A wrong one answers exactly like a missing application.
-function trackedApplication(db: Deps['db'], req: Request) {
+export function trackedApplication(db: Deps['db'], req: Request) {
   const token = req.get('X-Tracking-Token') ?? ''
   if (!/^[\w-]{20,128}$/.test(token)) throw missing()
   const row = db.prepare(`${SELECT} WHERE a.id = ?`).get(String(req.params.applicationId ?? '')) as ApplicationRow | undefined

@@ -5,6 +5,7 @@ import { migrate, openDb } from './db/index.ts'
 import { sweep } from './applications.ts'
 import { fakeFiber, noFiberNode } from './fiber.ts'
 import { fiberRpc } from './fiberRpc.ts'
+import { testnetPayerRpc } from './testnetPayer.ts'
 import { ckbChain, forwardToCharity } from './charity.ts'
 
 let config
@@ -55,7 +56,10 @@ if (config.FORWARDER_KEY && config.CHARITY_ADDRESS) {
   console.warn('Charity forwarder off: FORWARDER_KEY is not set, so spam stakes wait in the board node.')
 }
 
-const server = createApp({ config, db, fiber }).listen(config.PORT, config.HOST, () => {
+const testnetPayer = config.TESTNET_PAYER_RPC_URL ? testnetPayerRpc(config.TESTNET_PAYER_RPC_URL) : undefined
+if (testnetPayer) console.log(`Testnet payer on, at ${new URL(config.TESTNET_PAYER_RPC_URL!).host}, up to ${config.TESTNET_PAY_MAX_CKB} CKB`)
+
+const server = createApp({ config, db, fiber, testnetPayer }).listen(config.PORT, config.HOST, () => {
   console.log(`ApplyBond API on http://${config.HOST}:${config.PORT} (${config.NODE_ENV}, Fiber ${config.FIBER_NETWORK})`)
 })
 

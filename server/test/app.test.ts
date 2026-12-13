@@ -22,6 +22,7 @@ describe('health', () => {
     expect(await res.json()).toEqual({
       ok: true,
       fiber: { connected: false, nodeId: null, network: 'testnet' },
+      testnetPay: null,
       version: expect.any(String),
     })
   })

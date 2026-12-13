@@ -10,27 +10,29 @@ Built for the Nervos "Show Me the Use Case" Fiber hackathon.
 
 ## Try it
 
-**Live demo:** https://applybond.vercel.app
+**Live on CKB testnet:** https://applybond.vercel.app
 
-The live site runs in demo mode: the data stays in your browser, and a "simulate payment" button plays the applicant paying. We don't run a paid server for the backend and Fiber node, so the real thing is shown in the video and in the testnet proof below. You can also run it yourself (see "Run it locally").
+This is the real system: the API, a Fiber node and the charity forwarder run on our server, and every stake is a real hold invoice on testnet. If you don't have a Fiber wallet, press **Pay with our testnet node** on the stake step, and our own testnet node pays it for you (stakes up to 20 CKB; testnet CKB has no real value).
+
+A demo copy that runs entirely in your browser, with a "simulate payment" button, is at https://applybond-review.netlify.app.
 
 A two-minute check:
 1. Open **Post a job**, sign up as an employer and post a job with a 5 CKB stake.
-2. Open the job from the board and apply. You get a hold invoice, then click **Simulate payment**.
+2. Open the job from the board and apply. You get a real hold invoice; press **Pay with our testnet node**. The stake shows as held within seconds.
 3. Keep the tracking link it gives you.
-4. Back on the employer dashboard, open the job's applications and reject it with a note. The tracking link now shows the stake refunded and your note.
+4. Back on the employer dashboard, the bell shows the new application. Open it and reject it with a note. The tracking link now shows the stake refunded and your note.
 5. Apply again and mark that one as spam. It shows up on the **Transparency** page as a stake kept for charity.
 
 ## What's real and what's demo
 
 | Part | Status |
 | --- | --- |
-| Website (all screens, employer accounts, apply flow, tracker, review page, notifications, transparency page) | Real. The public link uses demo data in the browser |
-| Backend API (accounts, jobs, applications, stats, spam log, notifications) | Real, in `server/`. Not hosted publicly |
+| Website (all screens, employer accounts, apply flow, tracker, review page, notifications, transparency page) | Real, live at applybond.vercel.app |
+| Backend API (accounts, jobs, applications, stats, spam log, notifications) | Real, in `server/`, running on our server |
 | Fiber hold invoices: create, check, cancel, settle | Real, on CKB testnet, with official `fnn` v0.10.1 nodes |
 | Watchers: paid stakes, review deadlines, lapsed invoices | Real, run every 15 seconds by the server |
 | Charity forwarding on chain | Real, on testnet. The charity address is a stand-in the team holds until a real charity is chosen |
-| Paying a stake from a phone | Not possible yet: paying a Fiber invoice needs a Fiber node, and no mobile wallet we know of supports Fiber |
+| Paying a stake from a phone | Not possible yet: paying a Fiber invoice needs a Fiber node, and no mobile wallet we know of supports Fiber. On the live site, our testnet node can pay small stakes for you |
 
 ## Proof on CKB testnet
 
