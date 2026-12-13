@@ -146,6 +146,10 @@ export function createHttpApi(): ApiClient {
         })
       ).application,
 
+    testnetPay: async (id, token) => {
+      await request('POST', `/applications/${enc(id)}/testnet-pay`, { headers: tracking(token) })
+    },
+
     listApplications: async (jobId, status) => {
       const query = status ? `?status=${enc(status)}` : ''
       return (await request<{ applications: ApiClientApplication[] }>('GET', `/jobs/${enc(jobId)}/applications${query}`))

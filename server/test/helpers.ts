@@ -4,11 +4,12 @@ import { loadConfig } from '../src/config.ts'
 import { migrate, openDb } from '../src/db/index.ts'
 import type { FiberClient } from '../src/fiber.ts'
 import { noFiberNode } from '../src/fiber.ts'
+import type { TestnetPayer } from '../src/testnetPayer.ts'
 
 export const SITE = 'http://localhost:5173'
 
 // A real server on a free port with an in-memory database, so tests go through the full HTTP stack.
-export async function startServer(env: Record<string, string> = {}, fiber: FiberClient = noFiberNode) {
+export async function startServer(env: Record<string, string> = {}, fiber: FiberClient = noFiberNode, testnetPayer?: TestnetPayer) {
   // Generous limits by default, since every test comes from one IP; limit tests set their own.
   const config = loadConfig({
     NODE_ENV: 'test',
@@ -21,7 +22,7 @@ export async function startServer(env: Record<string, string> = {}, fiber: Fiber
   })
   const db = openDb(':memory:')
   migrate(db)
-  const server = createApp({ config, db, fiber }).listen(0, '127.0.0.1')
+  const server = createApp({ config, db, fiber, testnetPayer }).listen(0, '127.0.0.1')
   await new Promise<void>((r) => server.once('listening', () => r()))
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   return {

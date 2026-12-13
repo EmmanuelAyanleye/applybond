@@ -427,6 +427,7 @@ export function createFakeApi(): ApiClient {
       return {
         ok: true,
         fiber: { connected: !db().fiberDown, nodeId: db().fiberDown ? null : '0x02f1e0c5…demo', network: 'testnet' },
+        testnetPay: null,
         version: '0.1.0-demo',
       }
     },
@@ -662,6 +663,12 @@ export function createFakeApi(): ApiClient {
       await wait()
       tick()
       return publicApplication(trackedApplication(applicationId, token))
+    },
+
+    async testnetPay(applicationId, token) {
+      await wait()
+      trackedApplication(applicationId, token)
+      fakeControls.simulatePayment(applicationId)
     },
 
     async withdraw(applicationId, token) {

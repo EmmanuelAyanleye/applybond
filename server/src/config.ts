@@ -45,6 +45,11 @@ const schema = z
     CKB_RPC_URL: z.url({ protocol: /^https$/, error: 'must be an https URL' }).optional(),
     // CKB can't send less than the cell that holds it (61 CKB for a plain address), so stakes are batched.
     FORWARD_MIN_CKB: z.coerce.number().int().min(61).max(100_000).default(61),
+    // Testnet only: a Fiber node of ours that pays an applicant's stake when they have no Fiber wallet, so anyone
+    // can try the whole flow. Off unless set. Small stakes only, and limited per IP.
+    TESTNET_PAYER_RPC_URL: z.url({ protocol: /^https?$/, error: 'must be an http(s) URL, like http://127.0.0.1:8237' }).optional(),
+    TESTNET_PAY_MAX_CKB: z.coerce.number().int().min(1).max(1000).default(20),
+    TESTNET_PAY_LIMIT_PER_HOUR: z.coerce.number().int().min(1).default(10),
   })
   .transform((env, ctx) => {
     const raw = env.WEB_ORIGIN ?? (env.NODE_ENV === 'production' ? '' : 'http://localhost:5173')
@@ -71,6 +76,8 @@ const schema = z
     if (production && fiberMode === 'fake') ctx.addIssue({ code: 'custom', path: ['FIBER_MODE'], message: 'cannot be fake in production' })
     else if (!local && fiberMode === 'fake')
       ctx.addIssue({ code: 'custom', path: ['FIBER_MODE'], message: 'can only be fake when HOST is 127.0.0.1, localhost or ::1' })
+    if (env.TESTNET_PAYER_RPC_URL && env.FIBER_NETWORK !== 'testnet')
+      ctx.addIssue({ code: 'custom', path: ['TESTNET_PAYER_RPC_URL'], message: 'is only allowed on testnet' })
     if (fiberMode === 'rpc' && !env.FIBER_RPC_URL) ctx.addIssue({ code: 'custom', path: ['FIBER_RPC_URL'], message: 'is required when FIBER_MODE is rpc' })
     const rawForwarderKey = env.FORWARDER_KEY?.trim().replace(/^0x/i, '')
     const forwarderKey = rawForwarderKey && /^[0-9a-f]{64}$/i.test(rawForwarderKey) ? Buffer.from(rawForwarderKey, 'hex') : null

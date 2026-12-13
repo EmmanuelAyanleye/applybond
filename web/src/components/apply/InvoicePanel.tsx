@@ -1,6 +1,7 @@
 import QRCode from 'qrcode'
 import { useEffect, useState } from 'react'
 import { api, apiMode } from '../../api'
+import { ApiError } from '../../api/errors'
 import type { Application, Invoice, Money } from '../../api/types'
 import { formatMoney, formatRemaining } from '../../lib/format'
 import { markPaid } from '../../lib/myApplications'
@@ -30,6 +31,8 @@ export function InvoicePanel({ invoice, applicationId, token, stake, onHeld, onR
   const [qr, setQr] = useState<string | null>(null)
   const [abandoned, setAbandoned] = useState(false)
   const [paying, setPaying] = useState(false)
+  const [payerLimit, setPayerLimit] = useState<Money | null>(null)
+  const [payError, setPayError] = useState<string | null>(null)
   const now = useNow(1_000)
   // The device clock can be wrong, so this only changes the wording. Only the server can say the invoice went unpaid.
   const pastDeadline = Date.parse(invoice.expiresAt) <= now
@@ -43,6 +46,32 @@ export function InvoicePanel({ invoice, applicationId, token, stake, onHeld, onR
       active = false
     }
   }, [invoice.invoice])
+
+  // On the live testnet site, our own node can pay small stakes for visitors who have no Fiber wallet.
+  useEffect(() => {
+    if (apiMode !== 'http') return
+    let active = true
+    api
+      .health()
+      .then((h) => active && setPayerLimit(h.testnetPay?.maxStake ?? null))
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [])
+
+  async function payFromOurNode() {
+    setPaying(true)
+    setPayError(null)
+    try {
+      await api.testnetPay(applicationId, token)
+    } catch (err) {
+      setPayError(err instanceof ApiError && err.message ? err.message : 'Our testnet node could not pay right now. Try again in a minute.')
+    } finally {
+      setPaying(false)
+    }
+  }
+  const canUseOurNode = payerLimit !== null && Number(stake.amount) <= Number(payerLimit.amount)
 
   useEffect(() => {
     if (abandoned) return
@@ -166,6 +195,23 @@ export function InvoicePanel({ invoice, applicationId, token, stake, onHeld, onR
           <p className="mt-1">the stake is locked, not paid to anyone.</p>
         </li>
       </ol>
+
+      {canUseOurNode && (
+        <div className="flex flex-col gap-3 rounded-md border border-dashed border-line-chain p-4">
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-small text-muted">
+              <span className="mono-label text-chain">No Fiber wallet?</span>
+              <br />
+              Our own testnet node can pay this stake for you, so you can try the whole flow. Testnet CKB has no real
+              value. On mainnet you'd pay from your own Fiber node.
+            </p>
+            <Button variant="secondary" onClick={payFromOurNode} loading={paying} className="shrink-0">
+              Pay with our testnet node
+            </Button>
+          </div>
+          {payError && <p className="text-small text-spam-ink">{payError}</p>}
+        </div>
+      )}
 
       {apiMode === 'fake' && (
         <div className="flex flex-col items-start gap-3 rounded-md border border-dashed border-line-strong p-4 sm:flex-row sm:items-center sm:justify-between">

@@ -8,7 +8,7 @@ export const FIBER_STATUS_TIMEOUT_MS = 2000
 const notConnected = { connected: false, nodeId: null }
 
 // GET /api/health: is the API up, can it reach its database, and is the Fiber node connected.
-export function healthRoutes({ db, fiber, config }: Deps) {
+export function healthRoutes({ db, fiber, config, testnetPayer }: Deps) {
   const router = Router()
   router.get('/health', async (_req, res) => {
     let dbOk = true
@@ -26,6 +26,8 @@ export function healthRoutes({ db, fiber, config }: Deps) {
     res.status(dbOk ? 200 : 503).json({
       ok: dbOk,
       fiber: { connected: node.connected, nodeId: node.nodeId, network: config.FIBER_NETWORK },
+      // Whether our testnet node can pay a stake for visitors without a Fiber wallet, and up to how much.
+      testnetPay: testnetPayer ? { maxStake: { amount: String(config.TESTNET_PAY_MAX_CKB), currency: 'CKB' } } : null,
       version: pkg.version,
     })
   })

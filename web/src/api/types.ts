@@ -83,6 +83,8 @@ export type Employer = { id: string; name: string; email: string; company: strin
 export type Health = {
   ok: boolean
   fiber: { connected: boolean; nodeId: string | null; network: 'testnet' | 'mainnet' }
+  // Set when our own testnet node can pay a stake for a visitor with no Fiber wallet, up to maxStake.
+  testnetPay?: { maxStake: Money } | null
   version: string
 }
 
@@ -195,6 +197,8 @@ export type ApiClient = {
   apply(jobId: string, input: ApplyInput): Promise<ApplyResult>
   getApplication(applicationId: string, trackingToken: string): Promise<Application>
   withdraw(applicationId: string, trackingToken: string): Promise<Application>
+  // Testnet only: our own node pays this applicant's stake. The application turns held once Fiber reports it.
+  testnetPay(applicationId: string, trackingToken: string): Promise<void>
 
   listApplications(jobId: string, status?: ApplicationStatus): Promise<Application[]>
   decide(applicationId: string, decision: Decision, reason?: string): Promise<Application>
