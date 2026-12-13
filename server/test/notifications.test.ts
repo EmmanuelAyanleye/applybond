@@ -193,7 +193,7 @@ describe('upgrading a database that already has stakes', () => {
         VALUES ('held', 'j', 'H', 'a@b.co', 'https://x.co', 'n', 'held', 500000000, 'CKB', 'held', 'h1', 'e', 'i', 0, 't1', 1000000000000 + 72 * 3600000, 999, 0),
                ('done', 'j', 'D', 'a@b.co', 'https://x.co', 'n', 'rejected', 500000000, 'CKB', 'refunded', 'h2', 'e', 'i', 0, 't2', NULL, 777, 0),
                ('unpaid', 'j', 'U', 'a@b.co', 'https://x.co', 'n', 'awaiting_stake', 500000000, 'CKB', 'unpaid', 'h3', 'e', 'i', 0, 't3', NULL, 555, 0);`)
-    expect(migrate(db)).toEqual(['006_notifications.sql'])
+    expect(migrate(db)).toContain('006_notifications.sql')
     const paid = Object.fromEntries((db.prepare('SELECT id, paid_at FROM applications').all() as { id: string; paid_at: number | null }[]).map((r) => [r.id, r.paid_at]))
     expect(paid).toEqual({ held: 1000000000000, done: 777, unpaid: null })
     const { notifications_seen_at } = db.prepare("SELECT notifications_seen_at FROM employers WHERE id = 'e'").get() as { notifications_seen_at: number }

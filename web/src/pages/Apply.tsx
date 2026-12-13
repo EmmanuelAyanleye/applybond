@@ -9,6 +9,7 @@ import { JobTags } from '../components/jobs/JobTags'
 import { Button, ButtonLink } from '../components/ui/Button'
 import { Input, Textarea } from '../components/ui/Field'
 import { CopyField } from '../components/ui/CopyField'
+import { ShortLink } from '../components/apply/ShortLink'
 import { StakeLockCard } from '../components/ui/StakeLockCard'
 import { cn } from '../lib/cn'
 import { formatMoney } from '../lib/format'
@@ -314,6 +315,7 @@ function Done({ job, application, token }: { job: Job; application: Application;
           this device.
         </p>
         <CopyField value={url} label="tracking link" />
+        <ShortLink applicationId={application.id} token={token} />
       </div>
 
       <div className="flex flex-wrap gap-3">

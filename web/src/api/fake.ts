@@ -34,6 +34,7 @@ type Store = {
   applications: StoredApplication[]
   spamLog: SpamLogEntry[]
   fiberDown: boolean
+  shortLinks?: Record<string, { applicationId: string; token: string }>
 }
 
 function randomHex(bytes: number) {
@@ -669,6 +670,25 @@ export function createFakeApi(): ApiClient {
       await wait()
       trackedApplication(applicationId, token)
       fakeControls.simulatePayment(applicationId)
+    },
+
+    async createShortLink(applicationId, token) {
+      await wait()
+      trackedApplication(applicationId, token)
+      const links = (db().shortLinks ??= {})
+      const found = Object.entries(links).find(([, l]) => l.applicationId === applicationId)
+      if (found) return { code: found[0] }
+      const code = randomHex(6)
+      links[code] = { applicationId, token }
+      save()
+      return { code }
+    },
+
+    async openShortLink(code) {
+      await wait()
+      const link = db().shortLinks?.[code]
+      if (!link) throw new ApiError('not_found', 'That short link does not exist.', 404)
+      return { applicationId: link.applicationId, trackingToken: link.token }
     },
 
     async withdraw(applicationId, token) {

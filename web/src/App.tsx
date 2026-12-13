@@ -18,6 +18,7 @@ const routes: RouteObject[] = [
   { path: 'jobs/:jobId/apply', lazy: () => import('./pages/Apply').then((m) => ({ Component: m.Apply })) },
   { path: 'applications', element: <MyApplications /> },
   { path: 'applications/:applicationId', lazy: () => import('./pages/Tracker').then((m) => ({ Component: m.Tracker })) },
+  { path: 't/:code', lazy: () => import('./pages/ShortLinkPage').then((m) => ({ Component: m.ShortLinkPage })) },
   { path: 'stats', lazy: () => import('./pages/Stats').then((m) => ({ Component: m.Stats })) },
   { path: 'login', lazy: () => import('./pages/employer/Login').then((m) => ({ Component: m.Login })) },
   { path: 'signup', lazy: () => import('./pages/employer/Signup').then((m) => ({ Component: m.Signup })) },

@@ -14,6 +14,7 @@ import { notificationRoutes } from './routes/notifications.ts'
 import { statsRoutes } from './routes/stats.ts'
 import type { TestnetPayer } from './testnetPayer.ts'
 import { testnetPayRoutes } from './routes/testnetPay.ts'
+import { shortLinkRoutes } from './routes/shortLinks.ts'
 import { corsHeaders, noStore, originCheck, rateLimits, requireJson, securityHeaders } from './security.ts'
 
 export type Deps = { config: Config; db: Db; fiber: FiberClient; testnetPayer?: TestnetPayer }
@@ -34,7 +35,7 @@ export function createApp(deps: Deps) {
   api.use(securityHeaders, noStore, corsHeaders(deps.config), ...rateLimits(deps.config), originCheck(deps.config), requireJson, requireCsrf(deps.config))
   api.use(logoUploadRoute(deps))
   api.use(express.json({ limit: BODY_LIMIT, strict: true }))
-  api.use(healthRoutes(deps), authRoutes(deps), employerRoutes(deps), jobRoutes(deps), applicationRoutes(deps), testnetPayRoutes(deps), statsRoutes(deps), notificationRoutes(deps))
+  api.use(healthRoutes(deps), authRoutes(deps), employerRoutes(deps), jobRoutes(deps), applicationRoutes(deps), testnetPayRoutes(deps), shortLinkRoutes(deps), statsRoutes(deps), notificationRoutes(deps))
   // The pay button for local development: never in production, never with a real node, and only on a server
   // that listens on this machine alone, so a demo left running in development mode can't be paid for free.
   if (deps.config.NODE_ENV !== 'production' && 'pay' in deps.fiber && isLocalHost(deps.config.HOST)) {
