@@ -133,12 +133,29 @@ describe('the schema refuses impossible data', () => {
     expect(() => job(bad)).toThrow(/CHECK/)
   })
 
+  it.each([
+    ['a fraction of a shannon', { stake_shannons: 1.5 }],
+    ['a time written as text', { created_at: 'yesterday' }],
+  ])('refuses a job with %s', (_, bad) => {
+    expect(() => job(bad)).toThrow(/cannot store/)
+  })
+
   it('treats emails as case-insensitive and unique', () => {
     expect(() =>
       db
         .prepare('INSERT INTO employers (id, name, email, company, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .run('emp_2', 'Ada', 'ADA@Example.com', 'Other', 'hash', now, now),
     ).toThrow(/UNIQUE/)
+  })
+
+  it('refuses a spam-log amount that is a fraction of a shannon', () => {
+    job()
+    const insert = db.prepare(
+      "INSERT INTO spam_log (id, job_id, job_title, company, amount_shannons, currency, payment_hash, flagged_at) VALUES ('s1', 'job_1', 'T', 'C', ?, 'CKB', '0x1', ?)",
+    )
+    expect(() => insert.run(0.5, now)).toThrow(/cannot store/)
+    expect(() => insert.run(1, 'yesterday')).toThrow(/cannot store/)
+    expect(() => insert.run(1, now)).not.toThrow()
   })
 
   describe('applications', () => {
@@ -156,6 +173,11 @@ describe('the schema refuses impossible data', () => {
       ['no way to contact', { email: null, telegram: null }],
     ])('refuses an application %s', (_, bad) => {
       expect(() => application(bad)).toThrow(/CHECK/)
+    })
+
+    it('refuses a fraction of a shannon or a time written as text', () => {
+      expect(() => application({ stake_shannons: 0.5 })).toThrow(/cannot store/)
+      expect(() => application({ invoice_expires_at: 'soon' })).toThrow(/cannot store/)
     })
 
     it('never reuses a payment hash or tracking token', () => {

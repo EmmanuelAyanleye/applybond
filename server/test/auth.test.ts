@@ -84,6 +84,8 @@ describe('sign up', () => {
     ['a blank name', { name: '   ' }, 'Enter your name.'],
     ['a number for a company', { company: 42 }, 'Enter your company name.'],
     ['a very long name', { name: 'x'.repeat(81) }, 'Keep your name under 80 characters.'],
+    ['a NUL inside the name', { name: 'Eve\u0000Hidden' }, 'Your name has a hidden control character in it. Retype it and try again.'],
+    ['a name starting with NUL', { name: '\u0000Eve' }, 'Your name has a hidden control character in it. Retype it and try again.'],
   ])('refuses %s with a clear message', async (_, change, message) => {
     const res = await client(s.base).post('/api/auth/signup', { ...fresh(), ...change })
     expect(await errorOf(res)).toEqual({ status: 400, code: 'bad_request', message })
