@@ -10,7 +10,7 @@ Built for the Nervos "Show Me the Use Case" Fiber hackathon.
 
 ## Try it
 
-**Live demo:** _link goes here once the Vercel project is set up_
+**Live demo:** https://applybond.vercel.app
 
 The live site runs in demo mode: the data stays in your browser, and a "simulate payment" button plays the applicant paying. We don't run a paid server for the backend and Fiber node, so the real thing is shown in the video and in the testnet proof below. You can also run it yourself (see "Run it locally").
 
