@@ -22,6 +22,9 @@ const schema = z
     DATABASE_PATH: z.string().min(1).default('data/applybond.db'),
     WEB_ORIGIN: z.string().optional(),
     TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+    // Shared with the web host (Vercel), which sends it with the visitor's IP. Without it every visitor coming
+    // through that host would share one rate limit.
+    PROXY_SECRET: z.string().min(32, 'must be at least 32 characters').optional(),
     FIBER_NETWORK: z.enum(['testnet', 'mainnet']).default('testnet'),
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(300),
     WRITE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(30),
@@ -54,6 +57,8 @@ const schema = z
     TESTNET_PAYER_RPC_URL: z.url({ protocol: /^https?$/, error: 'must be an http(s) URL, like http://127.0.0.1:8237' }).optional(),
     TESTNET_PAY_MAX_CKB: z.coerce.number().int().min(1).max(1000).default(20),
     TESTNET_PAY_LIMIT_PER_HOUR: z.coerce.number().int().min(1).default(10),
+    // Stakes our node has paid that can be held at once for one visitor.
+    TESTNET_PAY_HELD_PER_VISITOR: z.coerce.number().int().min(1).default(3),
   })
   .transform((env, ctx) => {
     const raw = env.WEB_ORIGIN ?? (env.NODE_ENV === 'production' ? '' : 'http://localhost:5173')

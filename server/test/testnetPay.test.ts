@@ -1,6 +1,8 @@
+import { createServer } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { loadConfig } from '../src/config.ts'
 import { fakeFiber } from '../src/fiber.ts'
+import { testnetPayerRpc } from '../src/testnetPayer.ts'
 import { client, errorOf, startServer } from './helpers.ts'
 
 const paid: string[] = []
@@ -58,6 +60,65 @@ describe('paying a stake from our testnet node', () => {
     await pay(tight.base, b.application.id, b.trackingToken)
     expect(await errorOf(await pay(tight.base, b.application.id, b.trackingToken))).toMatchObject({ status: 429, code: 'rate_limited' })
     await tight.close()
+  })
+
+  it('refuses an invoice that has run out', async () => {
+    const a = await applied()
+    s.db.prepare('UPDATE applications SET invoice_expires_at = ? WHERE id = ?').run(Date.now() - 1000, a.application.id)
+    expect(await errorOf(await pay(s.base, a.application.id, a.trackingToken))).toMatchObject({ status: 409, message: expect.stringMatching(/run out/) })
+  })
+
+  it('pays once for a burst of clicks, and can be tried again straight after a failure', async () => {
+    let calls = 0
+    let fail = true
+    const slow = {
+      pay: async () => {
+        calls++
+        await new Promise((r) => setTimeout(r, 100))
+        if (fail) throw new Error('node refused')
+      },
+    }
+    const t = await startServer({ TESTNET_PAY_LIMIT_PER_HOUR: '1000' }, fakeFiber('testnet'), slow)
+    const a = await applied('5', t.base)
+    const first = await Promise.all([1, 2, 3, 4, 5].map(() => pay(t.base, a.application.id, a.trackingToken)))
+    expect(calls).toBe(1)
+    // Every click in the burst hears that the one payment failed.
+    expect(first.map((r) => r.status)).toEqual([500, 500, 500, 500, 500])
+    fail = false
+    const second = await Promise.all([1, 2, 3].map(() => pay(t.base, a.application.id, a.trackingToken)))
+    expect(second.map((r) => r.status)).toEqual([202, 202, 202])
+    expect(calls).toBe(2)
+    expect((await pay(t.base, a.application.id, a.trackingToken)).status).toBe(202)
+    expect(calls).toBe(2)
+    await t.close()
+  })
+
+  it('treats an empty reply from the node as a refusal, not a crash', async () => {
+    const node = createServer((_req, res) => res.end('null'))
+    await new Promise<void>((r) => node.listen(0, '127.0.0.1', r))
+    const { port } = node.address() as { port: number }
+    await expect(testnetPayerRpc(`http://127.0.0.1:${port}`).pay('fibt1x')).rejects.toMatchObject({ status: 502, code: 'fiber_error' })
+    node.close()
+  })
+
+  it('holds only a few stakes at once for each visitor, and a failed payment does not count', async () => {
+    let fail = false
+    const flaky = { pay: async () => { if (fail) throw new Error('node refused') } }
+    const t = await startServer({ TESTNET_PAY_LIMIT_PER_HOUR: '1000', TESTNET_PAY_HELD_PER_VISITOR: '2' }, fakeFiber('testnet'), flaky)
+    const [a, b, c] = [await applied('5', t.base), await applied('5', t.base), await applied('5', t.base)]
+    fail = true
+    expect((await pay(t.base, a.application.id, a.trackingToken)).status).toBe(500)
+    fail = false
+    expect((await pay(t.base, a.application.id, a.trackingToken)).status).toBe(202)
+    expect((await pay(t.base, b.application.id, b.trackingToken)).status).toBe(202)
+    expect(await errorOf(await pay(t.base, c.application.id, c.trackingToken))).toMatchObject({ status: 429, message: expect.stringMatching(/already holding 2 stakes for you/) })
+    // Once one is settled, the node can pay another.
+    t.db.prepare("UPDATE applications SET status = 'rejected', stake_state = 'refunded' WHERE id = ?").run(a.application.id)
+    expect((await pay(t.base, c.application.id, c.trackingToken)).status).toBe(202)
+    const stored = t.db.prepare('SELECT DISTINCT testnet_payer AS v FROM applications WHERE testnet_payer IS NOT NULL').all() as { v: string }[]
+    expect(stored).toHaveLength(1)
+    expect(stored[0]!.v).not.toContain('127.0.0.1')
+    await t.close()
   })
 
   it('is refused on mainnet', () => {
