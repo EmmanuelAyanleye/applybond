@@ -17,6 +17,7 @@ type Stats = {
   settledToCharity: { count: number; amount: string }
   medianRefundSeconds: number | null
   charityAddress: string | null
+  forwarding: { waiting: { count: number; amount: string }; batchMinimum: string }
 }
 type Entry = { id: string; jobId: string; jobTitle: string; amount: string; paymentHash: string; flaggedAt: string; forwardTxHash: string | null }
 type Page = { entries: Entry[]; page: number; pages: number; total: number; jobs: { id: string; title: string }[] }
@@ -48,6 +49,7 @@ describe('stats', () => {
       settledToCharity: { count: 0, amount: '0' },
       medianRefundSeconds: null,
       charityAddress: CHARITY,
+      forwarding: { waiting: { count: 0, amount: '0' }, batchMinimum: '61' },
     })
   })
 
@@ -65,6 +67,7 @@ describe('stats', () => {
     expect(now.stakesHeld).toMatchObject({ count: 1, amount: '0.1' })
     expect(now.refunded).toEqual({ count: 1, amount: '0.1' })
     expect(now.settledToCharity).toEqual({ count: 1, amount: '0.1' })
+    expect(now.forwarding.waiting).toEqual({ count: 1, amount: '0.1' })
     expect(typeof now.medianRefundSeconds).toBe('number')
 
     // Exactly what the tables say, summed in shannons.
@@ -114,6 +117,13 @@ describe('spam log', () => {
     rows.forEach((r, i) => {
       if (i % 3 === 0) s.db.prepare('UPDATE spam_log SET forward_tx_hash = ? WHERE id = ?').run(`0x${'ab'.repeat(32)}`, r.id)
     })
+  })
+
+  it('counts only the stakes not yet sent as waiting for the next batch', async () => {
+    const db = s.db.prepare('SELECT count(*) AS n, sum(amount_shannons) AS t FROM spam_log WHERE forward_tx_hash IS NULL').get() as { n: number; t: number }
+    const sent = s.db.prepare('SELECT count(*) AS n FROM spam_log WHERE forward_tx_hash IS NOT NULL').get() as { n: number }
+    expect(sent.n).toBeGreaterThan(0)
+    expect((await stats()).forwarding.waiting).toEqual({ count: db.n, amount: String(db.t / 1e8) })
   })
 
   it('pages newest first without overlap or gaps', async () => {

@@ -152,7 +152,7 @@ A notification = `{ applicationId, jobId, jobTitle, name, status, stake, paidAt,
 
 Public, no login. Nothing here identifies an applicant.
 
-`GET /stats` → `{ stakesHeld: { count, amount, currency }, refunded: { count, amount }, settledToCharity: { count, amount }, medianRefundSeconds, charityAddress, updatedAt }`. `charityAddress` is where spam stakes are forwarded, or `null` until it's published. `medianRefundSeconds` is the median of the last 200 refunds, timed from the decision to Fiber confirming the hold was cancelled (each refund records its own time), or `null` before the first. Every amount is summed from the database in shannons, so the figures match it exactly.
+`GET /stats` → `{ stakesHeld: { count, amount, currency }, refunded: { count, amount }, settledToCharity: { count, amount }, medianRefundSeconds, charityAddress, forwarding: { waiting: { count, amount }, batchMinimum }, updatedAt }`. `forwarding.waiting` is the spam stakes not yet sent on chain; they go in one transfer once they reach `batchMinimum` CKB (61, the smallest amount a CKB cell can hold). `charityAddress` is where spam stakes are forwarded, or `null` until it's published. `medianRefundSeconds` is the median of the last 200 refunds, timed from the decision to Fiber confirming the hold was cancelled (each refund records its own time), or `null` before the first. Every amount is summed from the database in shannons, so the figures match it exactly.
 
 `GET /spam-log?page&limit&jobId&since&status&hash` → `{ entries, page, pages, total, jobs }`
 

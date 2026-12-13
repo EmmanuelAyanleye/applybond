@@ -111,7 +111,7 @@ export function Stats() {
         </section>
       )}
 
-      <SpamLog charityAddress={s?.charityAddress ?? null} />
+      <SpamLog charityAddress={s?.charityAddress ?? null} forwarding={s?.forwarding ?? null} />
     </div>
   )
 }

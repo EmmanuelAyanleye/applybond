@@ -43,6 +43,7 @@ export function statsRoutes({ db, config }: Deps) {
     const held = sum("SELECT count(*) AS count, sum(stake_shannons) AS total FROM applications WHERE stake_state = 'held'")
     const refunded = sum("SELECT count(*) AS count, sum(stake_shannons) AS total FROM applications WHERE stake_state = 'refunded'")
     const charity = sum('SELECT count(*) AS count, sum(amount_shannons) AS total FROM spam_log')
+    const waiting = sum('SELECT count(*) AS count, sum(amount_shannons) AS total FROM spam_log WHERE forward_tx_hash IS NULL')
     // The median of the last 200 refunds: what Fiber took to release a stake once it was decided.
     const times = (
       db.prepare('SELECT refund_ms FROM applications WHERE refund_ms IS NOT NULL ORDER BY updated_at DESC LIMIT 200').all() as { refund_ms: number }[]
@@ -57,6 +58,8 @@ export function statsRoutes({ db, config }: Deps) {
       settledToCharity: { count: charity.count, amount: fromShannons(charity.total ?? 0) },
       medianRefundSeconds: median === null ? null : Math.round(median) / 1000,
       charityAddress: config.CHARITY_ADDRESS ?? null,
+      // Spam stakes still to be sent, and the batch size that triggers a transfer.
+      forwarding: { waiting: { count: waiting.count, amount: fromShannons(waiting.total ?? 0) }, batchMinimum: String(config.FORWARD_MIN_CKB) },
       updatedAt: new Date().toISOString(),
     })
   })

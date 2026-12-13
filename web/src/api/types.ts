@@ -99,6 +99,8 @@ export type Stats = {
   medianRefundSeconds: number | null
   // Where settled spam stakes are forwarded. Null until it's published.
   charityAddress: string | null
+  // Spam stakes not yet sent to the charity. They go in one transfer once they add up to batchMinimum CKB.
+  forwarding: { waiting: { count: number; amount: string }; batchMinimum: string }
   updatedAt: string
 }
 
