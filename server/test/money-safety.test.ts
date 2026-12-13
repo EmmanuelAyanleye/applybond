@@ -196,6 +196,18 @@ describe('money that must never be stuck', () => {
     expect(node.calls.create.at(-1)).toMatchObject({ amountShannons: 500_000_000, expirySeconds: 1800 })
   })
 
+  it('never cuts an emoji in half in the invoice description', async () => {
+    const c = client(s.base)
+    await c.post('/api/auth/signup', { name: 'Ada', company: 'Nodeway', email: `emoji${++n}@example.com`, password: 'correct horse battery' })
+    const title = 'A'.repeat(102) + '🚀'
+    const job = ((await (await c.post('/api/jobs', { ...jobBody, title })).json()) as { job: { id: string } }).job
+    expect((await client(s.base).post(`/api/jobs/${job.id}/applications`, applicant)).status).toBe(201)
+    const description = node.calls.create.at(-1)!.description
+    expect(description.isWellFormed()).toBe(true)
+    expect(Array.from(description)).toHaveLength(120)
+    expect(description.endsWith('🚀')).toBe(true)
+  })
+
   it('asks Fiber to hold each stake for its review window plus 8 hours', async () => {
     const { c, job } = await employerWithJob()
     await apply(job.id)

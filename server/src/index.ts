@@ -32,7 +32,8 @@ const fiber =
     : config.FIBER_MODE === 'fake'
       ? fakeFiber(config.FIBER_NETWORK)
       : noFiberNode
-if (config.FIBER_MODE === 'rpc') console.log(`Fiber: node at ${config.FIBER_RPC_URL}`)
+// Only the host: the URL could carry a username and password.
+if (config.FIBER_MODE === 'rpc') console.log(`Fiber: node at ${new URL(config.FIBER_RPC_URL!).host}`)
 if (config.FIBER_MODE === 'fake') console.warn('Fiber: in-memory stand-in. Stakes are simulated and forgotten on restart.')
 
 // The watchers: paid invoices become held stakes, lapsed ones abandoned, and holds past their deadline refunded.

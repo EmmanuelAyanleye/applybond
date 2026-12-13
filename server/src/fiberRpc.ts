@@ -39,6 +39,8 @@ export function fiberRpc({ url, network, timeoutMs = 10_000 }: { url: string; ne
       // The secret is plain hex, so it's safe to use as a pattern; matched in any case, with or without 0x.
       throw new NodeError(`${method}: ${secret ? message.replace(new RegExp(`(0x)?${secret.slice(2)}`, 'gi'), '[secret]') : message}`)
     }
+    // A reply with neither a result nor an error is the node misbehaving, not a crash of ours.
+    if (!body || typeof body !== 'object' || !('result' in body)) throw new NodeError(`${method}: no result in the reply`)
     return body.result as T
   }
 

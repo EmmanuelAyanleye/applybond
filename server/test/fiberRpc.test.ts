@@ -134,6 +134,14 @@ describe('the real Fiber client', () => {
     expect(await slow.status()).toEqual({ connected: false, nodeId: null })
   })
 
+  it('treats a reply with no result as the node refusing, not a crash', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    reply = () => ({})
+    const fiber = fiberRpc({ url, network: 'testnet' })
+    await expect(fiber.createHoldInvoice({ amountShannons: 1, paymentHash: hash, expirySeconds: 1800, minHoldHours: 32, description: 'x' })).rejects.toMatchObject({ status: 502, code: 'fiber_error' })
+    log.mockRestore()
+  })
+
   it('reports the node id when connected', async () => {
     reply = () => ({ result: { pubkey: '02abc' } })
     expect(await fiberRpc({ url, network: 'testnet' }).status()).toEqual({ connected: true, nodeId: '02abc' })

@@ -76,7 +76,8 @@ export function applicationRoutes(deps: Deps) {
       paymentHash,
       expirySeconds: INVOICE_SECONDS,
       minHoldHours: job.review_window_hours + HOLD_MARGIN_HOURS,
-      description: `ApplyBond stake: ${job.title} at ${job.company}`.slice(0, 120),
+      // Cut by whole characters: half an emoji is invalid JSON to the node, which would refuse every application.
+      description: Array.from(`ApplyBond stake: ${job.title} at ${job.company}`).slice(0, 120).join(''),
     })
     const now = Date.now()
     const expiresAt = now + INVOICE_SECONDS * 1000
