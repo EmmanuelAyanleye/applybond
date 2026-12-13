@@ -153,7 +153,7 @@ Every request to `/api` passes through, in order:
 
 SQLite through `node:sqlite`, in WAL mode with foreign keys on. Migrations live in `src/db/migrations` as `NNN_name.sql`. They run in order at start-up, each in a transaction. A merged migration is never edited: changes go in a new file.
 
-Amounts are stored as whole shannons (1 CKB = 100,000,000) and times as milliseconds since 1970, so sums and comparisons are exact. The API turns them into decimal strings and ISO dates. The schema also refuses impossible data on its own: a stake held without a review deadline, a rejected application whose stake wasn't refunded, a currency other than CKB. Tables are `STRICT`, so a fraction of a shannon or a time stored as text is refused too.
+Amounts are stored as whole shannons (1 CKB = 100,000,000) and times as milliseconds since 1970, so sums and comparisons are exact. The API turns them into decimal strings and ISO dates. The schema also refuses impossible data on its own: a stake held without a review deadline, a rejected application whose stake wasn't refunded, a currency other than CKB. Tables are `STRICT`, so a fraction of a shannon or a time stored as text is refused too. The spam log is guarded by triggers: an entry can't be deleted or edited, and its transfer hash is set once and then stays, so a bug in the app can't rewrite the public record.
 
 No secret is stored as it is: passwords are argon2id hashes, session and tracking tokens are SHA-256 hashes, and hold-invoice secrets are encrypted with `SECRET_KEY`.
 
