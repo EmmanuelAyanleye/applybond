@@ -49,6 +49,8 @@ export function Dashboard() {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [closeError, setCloseError] = useState<string | null>(null)
+  const [reopening, setReopening] = useState<string | null>(null)
+  const [reopenError, setReopenError] = useState<{ id: string; message: string } | null>(null)
   const now = useNow(60_000)
 
   const open = rows?.filter((r) => r.status === 'open') ?? []
@@ -77,6 +79,20 @@ export function Dashboard() {
       setCloseError(errorMessage(err))
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function reopenJob(r: Row) {
+    setReopening(r.id)
+    setReopenError(null)
+    try {
+      await api.reopenJob(r.id)
+      setNotice(`${r.title} is open again. It's back on the job board and taking applications.`)
+      reload()
+    } catch (err) {
+      setReopenError({ id: r.id, message: errorMessage(err) })
+    } finally {
+      setReopening(null)
     }
   }
 
@@ -159,7 +175,7 @@ export function Dashboard() {
               <article
                 className={cn(
                   'card-glow flex w-full flex-col gap-5 rounded-lg border border-line bg-raised/70 p-5 sm:p-6',
-                  r.status === 'closed' && 'opacity-70',
+                  r.status === 'closed' && 'opacity-80',
                 )}
               >
                 <div className="flex min-w-0 items-start gap-4">
@@ -233,7 +249,18 @@ export function Dashboard() {
                       </Button>
                     </>
                   )}
+                  {r.status === 'closed' && (
+                    <>
+                      <Button size="sm" onClick={() => reopenJob(r)} loading={reopening === r.id}>
+                        Reopen job
+                      </Button>
+                      <ButtonLink to={`/dashboard/jobs/${encodeURIComponent(r.id)}`} variant="secondary" size="sm">
+                        Past applications
+                      </ButtonLink>
+                    </>
+                  )}
                 </div>
+                {reopenError?.id === r.id && <p className="text-small text-spam-ink">{reopenError.message}</p>}
               </article>
             </li>
           ))}
@@ -261,7 +288,7 @@ export function Dashboard() {
             {closing.waiting > 0
               ? `The ${closing.waiting} ${closing.waiting === 1 ? 'stake' : 'stakes'} still waiting on you will be refunded right away.`
               : 'No stakes are waiting, so nothing needs refunding.'}{' '}
-            You can't reopen it.
+            You can reopen it later to take new applications.
             {closeError && <p className="mt-3 text-small text-spam-ink">{closeError}</p>}
           </>
         )}

@@ -86,6 +86,7 @@ Any `401` other than a wrong password at log in means the session is gone, and t
 | `POST /jobs` | employer | `{ title, company, description, location, field, type, workplace, stake, reviewWindowHours, contactRequired }` | `{ job }` |
 | `PATCH /jobs/:jobId` | owner | the same body as `POST /jobs` | `{ job }` |
 | `POST /jobs/:jobId/close` | owner | | `{ job, refunded, pending }`: `refunded` = held stakes returned, `pending` = ones the Fiber node hasn't answered for yet, which the server returns as soon as it does. Open invoices are cancelled too |
+| `POST /jobs/:jobId/reopen` | owner | | `{ job }`: a closed job takes applications again. Earlier applications stay closed and refunded. `409` if it's already open, or while closing is still refunding stakes |
 
 `job` = `{ id, title, company, description, location, field, type, workplace, stake, reviewWindowHours, contactRequired, status, responseRate, applications, termsLocked, createdAt, logoUrl }`, where `logoUrl` is the posting employer's logo or `null`.
 

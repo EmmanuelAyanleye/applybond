@@ -260,3 +260,44 @@ describe('closing', () => {
     expect(s.db.prepare('SELECT status, stake_state FROM applications WHERE payment_hash = ?').get(hash)).toEqual({ status: 'closed', stake_state: 'refunded' })
   })
 })
+
+describe('reopening', () => {
+  it('puts a closed job back on the board, taking applications, with old ones left refunded', async () => {
+    const { c } = await employer()
+    const job = await posted(c)
+    const old = application(job.id, 'held', 'held')
+    await c.post(`/api/jobs/${job.id}/close`)
+    const res = await c.post(`/api/jobs/${job.id}/reopen`)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ job: { id: job.id, status: 'open' } })
+    const board = (await (await fetch(`${s.base}/api/jobs`)).json()) as { jobs: Job[] }
+    expect(board.jobs.some((j) => j.id === job.id)).toBe(true)
+    expect(s.db.prepare('SELECT status, stake_state FROM applications WHERE payment_hash = ?').get(old)).toEqual({ status: 'closed', stake_state: 'refunded' })
+    const apply = await client(s.base).post(`/api/jobs/${job.id}/applications`, { name: 'Kofi', email: 'k@example.com', cvUrl: 'https://k.dev', note: 'hi' })
+    expect(apply.status).not.toBe(409)
+    expect(await errorOf(await c.post(`/api/jobs/${job.id}/reopen`))).toMatchObject({ status: 409, code: 'invalid_state', message: 'This job is already open.' })
+    expect((await c.post(`/api/jobs/${job.id}/close`)).status).toBe(200)
+  })
+
+  it('waits until closing has refunded every stake', async () => {
+    const { c } = await employer()
+    const job = await posted(c)
+    const hash = application(job.id, 'held', 'held')
+    fiberUp = false
+    await c.post(`/api/jobs/${job.id}/close`)
+    expect(await errorOf(await c.post(`/api/jobs/${job.id}/reopen`))).toMatchObject({ status: 409, message: expect.stringMatching(/still being refunded/) })
+    fiberUp = true
+    await sweep({ db: s.db, fiber })
+    expect(s.db.prepare('SELECT status FROM applications WHERE payment_hash = ?').get(hash)).toEqual({ status: 'closed' })
+    expect((await c.post(`/api/jobs/${job.id}/reopen`)).status).toBe(200)
+  })
+
+  it('lets only the job’s owner reopen it', async () => {
+    const { c } = await employer()
+    const other = await employer()
+    const job = await posted(c)
+    await c.post(`/api/jobs/${job.id}/close`)
+    expect(await errorOf(await other.c.post(`/api/jobs/${job.id}/reopen`))).toMatchObject({ status: 403, code: 'forbidden' })
+    expect((await client(s.base).post(`/api/jobs/${job.id}/reopen`)).status).toBe(401)
+  })
+})

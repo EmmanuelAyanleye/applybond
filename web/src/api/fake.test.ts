@@ -142,6 +142,9 @@ describe('demo backend', () => {
     check('close refunds held', closed.refunded === 1 && closed.job.status === 'closed', String(closed.refunded))
     await expectError('apply to closed job', () => api.apply('job_cm02', { name: 'a', email: '', telegram: '@ada_dev', cvUrl: 'https://x.test', note: 'a' }), 'job_closed')
     check('closed job hidden from board', !(await api.listJobs()).some((j) => j.id === 'job_cm02'))
+    const reopened = await api.reopenJob('job_cm02')
+    check('reopen puts it back on the board', reopened.job.status === 'open' && (await api.listJobs()).some((j) => j.id === 'job_cm02'))
+    await expectError('reopen an open job', () => api.reopenJob('job_cm02'), 'invalid_state')
 
     await expectError('bad stake', () => api.createJob({ title: 't', company: 'c', description: 'd', location: 'l', field: 'engineering', type: 'full_time', workplace: 'remote', stake: { amount: '-1', currency: 'CKB' }, reviewWindowHours: 72, contactRequired: 'email' }), 'bad_request')
     await expectError('bad window', () => api.createJob({ title: 't', company: 'c', description: 'd', location: 'l', field: 'engineering', type: 'full_time', workplace: 'remote', stake: { amount: '5', currency: 'CKB' }, reviewWindowHours: 99, contactRequired: 'email' }), 'bad_request')
@@ -157,6 +160,7 @@ describe('demo backend', () => {
     check('signup logs in', (await api.me())?.id === other.id)
     await expectError('other employer cannot read', () => api.listApplications('job_fe01'), 'forbidden')
     await expectError('other employer cannot close', () => api.closeJob('job_fe01'), 'forbidden')
+    await expectError('other employer cannot reopen', () => api.reopenJob('job_fe01'), 'forbidden')
 
     const st = await api.stats()
     check('stats numbers are strings', typeof st.refunded.amount === 'string' && Number(st.settledToCharity.amount) > 0)

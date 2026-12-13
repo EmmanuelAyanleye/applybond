@@ -626,6 +626,15 @@ export function createFakeApi(): ApiClient {
       return { job: publicJob(job), refunded, pending: 0 }
     },
 
+    async reopenJob(jobId) {
+      await wait()
+      const job = ownedJob(jobId)
+      if (job.status === 'open') throw new ApiError('invalid_state', 'This job is already open.', 409)
+      job.status = 'open'
+      save()
+      return { job: publicJob(job) }
+    },
+
     async apply(jobId, input) {
       await wait()
       requireFiber()
