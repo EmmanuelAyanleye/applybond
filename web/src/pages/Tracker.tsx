@@ -173,7 +173,7 @@ function TrackerView({ applicationId, token }: { applicationId: string; token: s
 
           <Timeline app={app} />
 
-          <div className="flex flex-col items-start gap-3 rounded-lg border border-line p-6">
+          <div className="flex min-w-0 flex-col items-start gap-3 rounded-lg border border-line p-6">
             <span className="mono-label text-muted">Your private tracking link</span>
             <p className="text-small text-muted">Anyone with this link can see this application. Keep it to yourself.</p>
             <ShortLink applicationId={app.id} token={token} />
