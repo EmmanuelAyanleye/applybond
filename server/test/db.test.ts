@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { migrate, openDb, type Db } from '../src/db/index.ts'
 
 // Every migration file, in the order they run.
-const ALL = ['001_initial.sql', '002_session_csrf.sql', '003_application_window.sql', '004_refund_time.sql', '005_charity_forwards.sql']
+const ALL = ['001_initial.sql', '002_session_csrf.sql', '003_application_window.sql', '004_refund_time.sql', '005_charity_forwards.sql', '006_notifications.sql']
 
 let db: Db
 beforeEach(() => {
