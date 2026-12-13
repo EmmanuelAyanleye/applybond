@@ -63,6 +63,14 @@ describe('settings', () => {
     expect(dev.SECRET_KEY).toHaveLength(32)
   })
 
+  it('keeps the stand-in and the fixed key to a server only this machine can reach', () => {
+    const exposed = { NODE_ENV: 'development', HOST: '0.0.0.0' }
+    expect(() => loadConfig(exposed)).toThrow(/SECRET_KEY: is required unless HOST is 127.0.0.1/)
+    expect(() => loadConfig({ ...exposed, SECRET_KEY: KEY, FIBER_MODE: 'fake' })).toThrow(/FIBER_MODE: can only be fake when HOST is 127.0.0.1/)
+    expect(loadConfig({ ...exposed, SECRET_KEY: KEY }).FIBER_MODE).toBe('off')
+    for (const HOST of ['127.0.0.1', 'localhost', '::1']) expect(loadConfig({ HOST }).FIBER_MODE).toBe('fake')
+  })
+
   it('never prints the secret key', () => {
     let message = ''
     try {

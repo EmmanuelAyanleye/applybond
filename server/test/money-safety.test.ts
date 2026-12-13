@@ -95,6 +95,24 @@ describe('the lock and status checks, with a node that never refuses', () => {
     expect(spamRows(a.invoice.paymentHash)).toBe(row(a.application.id).status === 'spam' ? 1 : 0)
   })
 
+  it('never cancels and settles the same stake when spam and a withdrawal arrive together', async () => {
+    const { c, job } = await employerWithJob()
+    for (let round = 0; round < 4; round++) {
+      const a = await held(job.id)
+      node.slow(20)
+      const before = { ...node.calls }
+      const withdraw = () => client(s.base).post(`/api/applications/${a.application.id}/withdraw`, undefined, { 'X-Tracking-Token': a.trackingToken })
+      const spam = () => c.post(`/api/applications/${a.application.id}/decision`, { decision: 'spam' })
+      const answers = await Promise.all(round % 2 ? [withdraw(), spam()] : [spam(), withdraw()])
+      node.slow(0)
+      expect(answers.map((r) => r.status).sort()).toEqual([200, 409])
+      expect(node.calls.settle - before.settle + node.calls.cancel - before.cancel).toBe(1)
+      const after = row(a.application.id)
+      expect(spamRows(a.invoice.paymentHash)).toBe(after.status === 'spam' ? 1 : 0)
+      expect(node.fiber.invoices.get(a.invoice.paymentHash)?.status).toBe(after.status === 'spam' ? 'paid' : 'cancelled')
+    }
+  })
+
   it('calls Fiber for nothing when the application is no longer held', async () => {
     const { c, job } = await employerWithJob()
     const a = await held(job.id)
@@ -254,7 +272,7 @@ describe('what an applicant sends', () => {
 
 describe('the development pay route', () => {
   it('only exists on a server that listens on this machine alone', async () => {
-    const exposed = await startServer({ HOST: '0.0.0.0' }, node.fiber)
+    const exposed = await startServer({ HOST: '0.0.0.0', SECRET_KEY: 'ab'.repeat(32) }, node.fiber)
     const local = await startServer({}, node.fiber)
     for (const server of [exposed, local]) {
       const c = client(server.base)

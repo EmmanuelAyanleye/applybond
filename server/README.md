@@ -55,8 +55,8 @@ Every setting is checked at start-up. Anything wrong stops the server with a lis
 
 Every request to `/api` passes through, in order:
 1. security headers, and `Cache-Control: no-store`
-2. the origin check
-3. rate limits (all requests, then writes)
+2. rate limits (all requests, then writes), so preflights count too
+3. the origin check
 4. a JSON-only check on writes
 5. the CSRF check on writes
 6. the logo upload, which has its own 220 kB body limit
@@ -127,7 +127,7 @@ Every request to `/api` passes through, in order:
 - **Applying** is limited per IP per hour (`APPLY_LIMIT_PER_HOUR`), since an application is free until its stake is paid. The job is read again just before the application is saved: if it closed, or its stake, window or contact rule changed while the invoice was being made, the invoice is cancelled and the answer is `409 job_closed`.
 - **What applicants send** is cleaned like all text (see `src/validate.ts`). Emails follow one strict rule, and the CV link must be a public `http(s)` page with a real domain name: no IP address, `localhost`, one-word host or `user:password@`. It's stored the way browsers read it, so a look-alike Unicode domain shows as `xn--…`.
 - **Fiber** sits behind `src/fiber.ts`:
-  - `FIBER_MODE=fake` is an in-memory stand-in that keeps a real node's rules (a settled stake can't be cancelled, and settling needs the right secret). With it, outside production, and only on a server listening on this machine alone (`HOST` 127.0.0.1, localhost or ::1), `POST /dev/fiber/pay { applicationId }` plays the applicant paying.
+  - `FIBER_MODE=fake` is an in-memory stand-in that keeps a real node's rules (a settled stake can't be cancelled, and settling needs the right secret). It's the default only on a server listening on this machine alone (`HOST` 127.0.0.1, localhost or ::1), and refused anywhere else, as is running without `SECRET_KEY`. With it, outside production, and only on a server listening on this machine alone (`HOST` 127.0.0.1, localhost or ::1), `POST /dev/fiber/pay { applicationId }` plays the applicant paying.
   - `off` refuses anything that moves a stake.
   - The real node client comes with the integration work.
 
@@ -153,7 +153,7 @@ Every request to `/api` passes through, in order:
 
 SQLite through `node:sqlite`, in WAL mode with foreign keys on. Migrations live in `src/db/migrations` as `NNN_name.sql`. They run in order at start-up, each in a transaction. A merged migration is never edited: changes go in a new file.
 
-Amounts are stored as whole shannons (1 CKB = 100,000,000) and times as milliseconds since 1970, so sums and comparisons are exact. The API turns them into decimal strings and ISO dates. The schema also refuses impossible states on its own: a stake held without a review deadline, a rejected application whose stake wasn't refunded, a currency other than CKB.
+Amounts are stored as whole shannons (1 CKB = 100,000,000) and times as milliseconds since 1970, so sums and comparisons are exact. The API turns them into decimal strings and ISO dates. The schema also refuses impossible data on its own: a stake held without a review deadline, a rejected application whose stake wasn't refunded, a currency other than CKB. Tables are `STRICT`, so a fraction of a shannon or a time stored as text is refused too.
 
 No secret is stored as it is: passwords are argon2id hashes, session and tracking tokens are SHA-256 hashes, and hold-invoice secrets are encrypted with `SECRET_KEY`.
 
