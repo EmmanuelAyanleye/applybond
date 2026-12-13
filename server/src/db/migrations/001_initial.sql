@@ -104,3 +104,25 @@ CREATE TABLE spam_log (
 CREATE INDEX spam_log_newest ON spam_log (flagged_at DESC);
 CREATE INDEX spam_log_by_job ON spam_log (job_id, flagged_at DESC);
 CREATE INDEX spam_log_waiting ON spam_log (flagged_at) WHERE forward_tx_hash IS NULL;
+
+-- The spam log is the public record of every stake kept, so the database itself keeps it honest: an entry is
+-- never deleted, what was flagged never changes, and its transfer hash is set once and then stays.
+CREATE TRIGGER spam_log_no_delete BEFORE DELETE ON spam_log
+BEGIN
+  SELECT RAISE(ABORT, 'spam log entries are permanent');
+END;
+
+CREATE TRIGGER spam_log_fixed BEFORE UPDATE ON spam_log
+WHEN NEW.id IS NOT OLD.id OR NEW.job_id IS NOT OLD.job_id OR NEW.job_title IS NOT OLD.job_title
+  OR NEW.company IS NOT OLD.company OR NEW.amount_shannons IS NOT OLD.amount_shannons OR NEW.currency IS NOT OLD.currency
+  OR NEW.payment_hash IS NOT OLD.payment_hash OR NEW.flagged_at IS NOT OLD.flagged_at
+BEGIN
+  SELECT RAISE(ABORT, 'a spam log entry cannot be changed');
+END;
+
+CREATE TRIGGER spam_log_forward_once BEFORE UPDATE OF forward_tx_hash, forwarded_at ON spam_log
+WHEN OLD.forward_tx_hash IS NOT NULL
+  AND (NEW.forward_tx_hash IS NOT OLD.forward_tx_hash OR NEW.forwarded_at IS NOT OLD.forwarded_at)
+BEGIN
+  SELECT RAISE(ABORT, 'a spam log transfer is recorded once');
+END;
