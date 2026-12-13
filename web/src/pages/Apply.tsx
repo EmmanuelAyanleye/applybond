@@ -243,7 +243,13 @@ function DetailsForm({ job, onApplied }: { job: Job; onApplied: (r: ApplyResult)
         optional
         {...bind('cvUrl')}
       />
-      <CvFilePicker value={cvFile} onChange={setCvFile} />
+      <CvFilePicker
+        value={cvFile}
+        onChange={(f) => {
+          setCvFile(f)
+          setFailure(null)
+        }}
+      />
       <div className="flex flex-col gap-1.5">
         <Textarea
           label="Why this role?"
