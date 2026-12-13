@@ -231,11 +231,11 @@ function ReviewJob({ jobId }: { jobId: string }) {
         open={deciding !== null}
         onClose={() => setDeciding(null)}
         title={
-          deciding?.decision === 'spam'
-            ? 'Mark this application as spam?'
-            : deciding?.decision === 'accept'
-              ? `Accept ${deciding?.app.name}?`
-              : `Reject ${deciding?.app.name}?`
+          !deciding
+            ? ''
+            : deciding.decision === 'spam'
+              ? 'Mark this application as spam?'
+              : `${deciding.decision === 'accept' ? 'Accept' : 'Reject'} ${deciding.app.name}?`
         }
         footer={
           <>
