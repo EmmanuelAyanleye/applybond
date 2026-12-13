@@ -1,9 +1,10 @@
-import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useParams } from 'react-router'
 import { api } from '../../api'
 import { ApiError, errorMessage } from '../../api/errors'
 import type { Application, Decision, Job } from '../../api/types'
 import { useQuery } from '../../api/useQuery'
+import { notificationsChanged } from '../../api/useNotifications'
 import { ApplicationCard } from '../../components/employer/ApplicationCard'
 import { Button, ButtonLink } from '../../components/ui/Button'
 import { CompanyLogo } from '../../components/ui/CompanyLogo'
@@ -37,10 +38,11 @@ async function load(jobId: string): Promise<{ job: Job | null; apps: Application
   return { job, apps: job ? await api.listApplications(jobId) : [] }
 }
 
-// Keyed by job, so moving between jobs starts with a clean page.
+// Keyed by job and visit, so moving between jobs, or following a notification here, starts with a fresh page.
 export function Review() {
   const { jobId = '' } = useParams()
-  return <ReviewJob key={jobId} jobId={jobId} />
+  const { key } = useLocation()
+  return <ReviewJob key={`${jobId}:${key}`} jobId={jobId} />
 }
 
 function ReviewJob({ jobId }: { jobId: string }) {
@@ -54,6 +56,13 @@ function ReviewJob({ jobId }: { jobId: string }) {
   const [failure, setFailure] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const now = useNow(30_000)
+  const loaded = data !== undefined
+
+  // Opening the page counts as seeing this job's new applications, in the bell and on the dashboard.
+  useEffect(() => {
+    if (!loaded) return
+    api.markJobReviewed(jobId).then(notificationsChanged, () => undefined)
+  }, [jobId, loaded])
 
   // Decisions made here replace the loaded copy, so cards update without a refetch.
   const apps = (data?.apps ?? []).map((a) => updates[a.id] ?? a)
@@ -201,7 +210,13 @@ function ReviewJob({ jobId }: { jobId: string }) {
               <p className="font-display text-h3 font-medium">{empty[filter]}</p>
             </div>
           ) : (
-            <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            // Columns follow the cards: two share the width, three or more wrap, one keeps a readable width.
+            <ul
+              className={cn(
+                'grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr))]',
+                shown.length === 1 && 'max-w-2xl',
+              )}
+            >
               {shown.map((a) => (
                 <li key={a.id} className="flex min-w-0 [&>article]:w-full">
                   <ApplicationCard app={a} now={now} onDecide={(d) => open(a, d)} />
