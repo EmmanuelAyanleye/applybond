@@ -30,12 +30,14 @@ Every error has the same body:
 
 | Code | Status | When |
 | --- | --- | --- |
-| `bad_request` | 400 | Missing, wrong-typed or out-of-range input |
+| `bad_request` | 400 | Missing, wrong-typed or out-of-range input, or a broken request such as a malformed `%`-escape in the path |
+| `bad_request` | 413 | The body is over 64 kB (the logo upload allows 220 kB) |
+| `bad_request` | 415 | A write that isn't UTF-8 JSON |
 | `unauthorized` | 401 | No employer session, or a wrong password at log in |
 | `forbidden` | 403 | The job or application belongs to another employer |
 | `csrf_invalid` | 403 | Missing or stale CSRF token |
 | `not_found` | 404 | No such job or application, or a wrong tracking token |
-| `job_closed` | 409 | Applying to a closed job |
+| `job_closed` | 409 | Applying to a closed job, or one that closed or changed its stake, window or contact rule while the invoice was being made |
 | `invalid_state` | 409 | The action doesn't fit the current status, for example deciding twice |
 | `rate_limited` | 429 | Too many requests |
 | `fiber_unavailable` | 503 | The Fiber node is down, so no stake can move |
@@ -59,7 +61,7 @@ A wrong tracking token answers `404`, the same as a missing application, so nobo
 | `POST /auth/logout` | | `204`, ends the session |
 | `GET /auth/me` | | `{ employer }`, or `{ employer: null }` when signed out |
 | `PATCH /employer/me` | `{ name, company }` | `{ employer }` |
-| `POST /auth/password` | `{ currentPassword, newPassword }` | `204`; this session stays signed in, every other one is ended. A wrong current password is `400 validation_failed`, never `401`, so the employer isn't signed out |
+| `POST /auth/password` | `{ currentPassword, newPassword }` | `204`; this session stays signed in, every other one is ended. A wrong current password is `400 bad_request`, never `401`, so the employer isn't signed out |
 | `POST /employer/logo` | `{ logo }`, a data URL or `null` to remove it | `{ employer }` |
 | `GET /employers/:id/logo` | | the image, public and cached for a year |
 
@@ -68,7 +70,7 @@ A wrong tracking token answers `404`, the same as a missing application, so nobo
 - `/auth/me` answers signed-out visitors with `{ employer: null }`, not an error: every page asks it on load. Routes that need a session answer `401`.
 - A wrong password and an unknown email give the same `401`, and take the same time.
 - Logging in ends any session the browser already had. Sessions last 7 days.
-- Failed log-ins are limited to 5 per email and 20 per IP, per 15 minutes, and sign-ups to 10 per IP per hour. Both answer `429 rate_limited`.
+- Failed log-ins are limited to 5 per email from each IP and 20 per IP, per 15 minutes (counting per email alone would let anyone lock an employer out), and sign-ups to 10 per IP per hour. Both answer `429 rate_limited`.
 
 Logos: the app crops the image to 256 × 256 and sends it as a `data:image/png`, `jpeg` or `webp` base64 URL. The server accepts up to 150 kB of image and checks that the bytes really are the type the URL claims (PNG, JPEG or WebP signature), so a script dressed up as an image is refused, and SVG is never accepted. It's served with its own content type, `nosniff` and a no-scripts policy. `logoUrl` is `/api/employers/:id/logo?v=N`: each change bumps `N`, so browsers cache every version for good, and the job list never carries the image itself.
 
@@ -83,7 +85,7 @@ Any `401` other than a wrong password at log in means the session is gone, and t
 | `GET /employer/jobs` | employer | | `{ jobs }`, their own, open and closed |
 | `POST /jobs` | employer | `{ title, company, description, location, field, type, workplace, stake, reviewWindowHours, contactRequired }` | `{ job }` |
 | `PATCH /jobs/:jobId` | owner | the same body as `POST /jobs` | `{ job }` |
-| `POST /jobs/:jobId/close` | owner | | `{ job, refunded }`, where `refunded` = held stakes returned. Open invoices are cancelled too |
+| `POST /jobs/:jobId/close` | owner | | `{ job, refunded, pending }`: `refunded` = held stakes returned, `pending` = ones the Fiber node hasn't answered for yet, which the server returns as soon as it does. Open invoices are cancelled too |
 
 `job` = `{ id, title, company, description, location, field, type, workplace, stake, reviewWindowHours, contactRequired, status, responseRate, applications, termsLocked, createdAt, logoUrl }`, where `logoUrl` is the posting employer's logo or `null`.
 
@@ -100,11 +102,12 @@ Editing (`PATCH`) is for open jobs only. Once anyone has paid to apply, or holds
 
 Every applicant gets the terms they saw when they applied:
 
-- The application stores the job's stake and review window when it's created. When its payment lands, the deadline is that stored window from the moment of payment, whatever the job says by then.
-- Closing a job refunds held stakes and cancels open invoices, which become `abandoned`.
-- A payment that still lands for a closed job, or for an invoice already marked `abandoned`, is cancelled at once and the stake goes back. It never becomes `held`.
+- The application stores the job's stake and review window when it's created. When its payment lands, the deadline is that stored window from when the server sees the payment (its watcher checks every 15 seconds), whatever the job says by then. Fiber is asked to hold the stake 8 hours longer than the window, so the server always returns it first.
+- Closing marks the job closed first, then refunds held stakes and cancels open invoices, which become `abandoned`.
+- A payment that still lands for a closed job is cancelled and the stake goes back; a stake held on a closed job, however it got there, is always returned. An `abandoned` invoice has been cancelled on the Fiber node, so it can't be paid.
+- An application that was mid-way when the job closed or its terms changed is refused with `409 job_closed`, and its invoice is cancelled.
 
-Closing a job cancels every held stake on it, which refunds them, and stops new applications.
+Closing a job stops new applications at once, then cancels every held stake on it, which refunds them. If the Fiber node is down, the job still closes and the stakes go back as soon as it answers.
 
 ### Applications (applicant side)
 
@@ -127,7 +130,21 @@ Applying creates the application as `awaiting_stake` and a Fiber hold invoice fo
 | `GET /jobs/:jobId/applications?status=` | owner | | `{ applications }`, paid ones only, newest first |
 | `POST /applications/:id/decision` | owner | `{ decision, reason? }` | `{ application }` |
 
-`decision` is `accept`, `reject` or `spam`. Anything else is `400`. `reason` is optional, up to 500 characters, and shown to the applicant. Deciding is allowed only while the stake is `held`.
+`decision` is `accept`, `reject` or `spam`. Anything else is `400`. `reason` is optional, up to 500 characters, and shown to the applicant, for spam too. Deciding is allowed only while the stake is `held`. A spam decision can't be undone: the stake has gone to the charity address. If the answer to a spam decision is lost, deciding again (or the server's watcher) finds the stake already settled and records it.
+
+### Notifications
+
+| Method and path | Who | Body | Answer |
+| --- | --- | --- | --- |
+| `GET /employer/notifications` | employer | | `{ unread, notifications }`, the 20 newest first |
+| `POST /employer/notifications/read` | employer | `{ upTo? }` | `204`; everything paid up to `upTo` (the newest `paidAt` the list showed) counts as seen, or everything so far without it |
+| `POST /jobs/:jobId/reviewed` | owner | | `204`; opening a job's review page counts as seeing its applications |
+
+A notification = `{ applicationId, jobId, jobTitle, name, status, stake, paidAt, unread }`.
+- There's one for each application whose stake is held: someone applied and paid. An unpaid invoice never notifies anyone.
+- `status` is the application's current status, so the list can say what became of it.
+- It's `unread` if it was paid after the employer last opened the list or that job's review page, whichever was later.
+- `GET /employer/jobs` gives each job `newApplications`, counted by the same rule. The public job list doesn't have it.
 
 ### Transparency
 
@@ -152,7 +169,7 @@ Public, no login. Nothing here identifies an applicant.
 
 An entry = `{ id, jobId, jobTitle, company, amount, currency, paymentHash, flaggedAt, forwardTxHash }`. `paymentHash` proves the hold invoice was settled; `forwardTxHash` proves the amount reached the charity address, and is `null` until it's forwarded. Entries carry no application id, name or contact detail.
 
-Spam stakes go to charity in full; ApplyBond keeps none. The server forwards settled amounts to the charity address on a schedule and records the forwarding transaction on each entry. The log needs an index on the flagged time, since it only grows.
+Spam stakes go to charity in full; ApplyBond keeps none. The server forwards settled amounts to the charity address in on-chain CKB transfers and records the transfer on each entry. A CKB transfer can't be smaller than 61 CKB, so stakes wait until at least that much is due and then go together. `forwardTxHash` is set only once the transfer is committed on chain. The log needs an index on the flagged time, since it only grows.
 
 ## Statuses and what happens to the stake
 
@@ -177,6 +194,9 @@ The demo backend is lenient in places. The real server rejects these with `400`:
 - **Review window:** 24, 48 or 72 hours.
 - **Decision:** exactly `accept`, `reject` or `spam`.
 - **Types:** every field has the documented type. A missing or wrong-typed field is a `400` with a message, never a crash.
-- **Text limits:** name 80, email 120, CV link 500 (http or https only), note 2,000, job title 120, company and location 80, description 5,000.
+- **Text limits:** name 80, email 120, CV link 500, note 2,000, job title 120, company and location 80, description 5,000. Lengths are counted after cleaning.
+- **Text cleaning:** every text field is stored in one form: accented letters composed (NFC), `\r\n` as `\n`, no bidi override characters, and no spaces or invisible characters at either end. Text that's empty once cleaned counts as missing. Control characters (such as NUL) and broken Unicode are refused with a message, not stored.
+- **Emails:** letters, digits and `. _ + - '` before the `@`, and a real domain after it (punycode allowed). No `%`, `?`, double dots or invisible characters, so an address can't add headers to the employer's `mailto:` link.
+- **CV link:** a public `http` or `https` page with a real domain name. No IP address, `localhost`, one-word host or `user:password@`. It's stored the way browsers read it, so a look-alike Unicode domain shows as `xn--…`.
 
 The server also limits how often one person can apply. Applying is free until the stake is paid, so without a limit someone could create unpaid invoices endlessly.
