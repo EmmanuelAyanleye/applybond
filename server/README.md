@@ -51,9 +51,9 @@ Every setting is checked at start-up. Anything wrong stops the server with a lis
 | `src/routes/` | One file per area of the API |
 
 Every request to `/api` passes through, in order:
-1. security headers, and `Cache-Control: no-store`
+1. security headers, `Cache-Control: no-store`, and CORS headers for our own site
 2. rate limits (all requests, then writes), so preflights count too
-3. the origin check
+3. the origin check, which answers preflights and refuses writes from other sites
 4. a JSON-only check on writes
 5. the CSRF check on writes
 6. the logo upload, which has its own 220 kB body limit
