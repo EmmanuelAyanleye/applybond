@@ -21,17 +21,13 @@ type Props = {
 const POLL_MS = 2_000
 const LATE_POLL_MS = 5_000
 
-// Written against the build settings directly (same rule as apiMode) so real builds drop the demo backend entirely.
-const demoBuild =
-  import.meta.env.VITE_API_MODE === 'fake' || (import.meta.env.DEV && import.meta.env.VITE_API_MODE !== 'http')
-const loadFake = demoBuild ? () => import('../../api/fake') : null
-
 // Shows the hold invoice to pay and watches for Fiber to report the stake as held.
 export function InvoicePanel({ invoice, applicationId, token, stake, onHeld, onRestart }: Props) {
   const [qr, setQr] = useState<string | null>(null)
   const [abandoned, setAbandoned] = useState(false)
   const [paying, setPaying] = useState(false)
   const [payerLimit, setPayerLimit] = useState<Money | null>(null)
+  const [localPay, setLocalPay] = useState(false)
   const [payError, setPayError] = useState<string | null>(null)
   const now = useNow(1_000)
   // The device clock can be wrong, so this only changes the wording. Only the server can say the invoice went unpaid.
@@ -48,12 +44,17 @@ export function InvoicePanel({ invoice, applicationId, token, stake, onHeld, onR
   }, [invoice.invoice])
 
   // On the live testnet site, our own node can pay small stakes for visitors who have no Fiber wallet.
+  // A server run locally with the stand-in Fiber node lets the site play the payment instead.
   useEffect(() => {
     if (apiMode !== 'http') return
     let active = true
     api
       .health()
-      .then((h) => active && setPayerLimit(h.testnetPay?.maxStake ?? null))
+      .then((h) => {
+        if (!active) return
+        setPayerLimit(h.testnetPay?.maxStake ?? null)
+        setLocalPay(h.devPay === true)
+      })
       .catch(() => undefined)
     return () => {
       active = false
@@ -99,13 +100,11 @@ export function InvoicePanel({ invoice, applicationId, token, stake, onHeld, onR
     }
   }, [applicationId, token, abandoned, onHeld, invoice.expiresAt])
 
-  // Demo only: the fake backend is loaded on demand so it never ships in real builds.
+  // The demo, or a local server with the stand-in Fiber node: plays the applicant paying.
   async function simulatePayment() {
-    if (!loadFake) return
     setPaying(true)
     try {
-      const { fakeControls } = await loadFake()
-      fakeControls.simulatePayment(applicationId)
+      await api.devPay(applicationId)
       const a = await api.getApplication(applicationId, token)
       if (a.stake.state === 'held') {
         markPaid(a.id)
@@ -223,12 +222,14 @@ export function InvoicePanel({ invoice, applicationId, token, stake, onHeld, onR
         </p>
       )}
 
-      {apiMode === 'fake' && (
+      {(apiMode === 'fake' || localPay) && (
         <div className="flex flex-col items-start gap-3 rounded-md border border-dashed border-line-strong p-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-small text-muted">
-            <span className="mono-label text-held-ink">Demo mode</span>
+            <span className="mono-label text-held-ink">{apiMode === 'fake' ? 'Demo mode' : 'Local server'}</span>
             <br />
-            No wallet needed. Press the button to play the part of a Fiber payment.
+            {apiMode === 'fake'
+              ? 'No wallet needed. Press the button to play the part of a Fiber payment.'
+              : 'This server runs a stand-in Fiber node, so no wallet is needed. Press the button to play the part of a Fiber payment.'}
           </p>
           <Button variant="secondary" onClick={simulatePayment} loading={paying} className="shrink-0">
             Simulate payment

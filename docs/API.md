@@ -49,7 +49,9 @@ A wrong tracking token answers `404`, the same as a missing application, so nobo
 
 ### Health
 
-`GET /health` → `{ ok, fiber: { connected, nodeId, network: "testnet" | "mainnet" }, testnetPay, version }`. `testnetPay` is `{ maxStake: { amount, currency } }` when our own testnet node can pay stakes for visitors, and `null` otherwise.
+`GET /health` → `{ ok, fiber: { connected, nodeId, network: "testnet" | "mainnet" }, testnetPay, devPay, version }`. `testnetPay` is `{ maxStake: { amount, currency } }` when our own testnet node can pay stakes for visitors, and `null` otherwise. `devPay` is `true` only on a development server that listens on this machine and runs the stand-in Fiber node (`FIBER_MODE=fake`).
+
+`POST /dev/fiber/pay` with `{ applicationId }` → `{ status }` plays the applicant paying their stake. It exists only when `devPay` is `true`, and is a 404 everywhere else.
 
 ### Employer accounts
 

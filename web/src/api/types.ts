@@ -89,6 +89,8 @@ export type Health = {
   fiber: { connected: boolean; nodeId: string | null; network: 'testnet' | 'mainnet' }
   // Set when our own testnet node can pay a stake for a visitor with no Fiber wallet, up to maxStake.
   testnetPay?: { maxStake: Money } | null
+  // Set by a server running on this machine with the stand-in Fiber node, which lets the site play the payment.
+  devPay?: boolean
   version: string
 }
 
@@ -209,6 +211,8 @@ export type ApiClient = {
   withdraw(applicationId: string, trackingToken: string): Promise<Application>
   // Testnet only: our own node pays this applicant's stake. The application turns held once Fiber reports it.
   testnetPay(applicationId: string, trackingToken: string): Promise<void>
+  // Local development only, when health reports devPay: plays the applicant paying their stake.
+  devPay(applicationId: string): Promise<void>
   // A short code that stands for the tracking link. As private as the long link.
   createShortLink(applicationId: string, trackingToken: string): Promise<{ code: string }>
   openShortLink(code: string): Promise<{ applicationId: string; trackingToken: string }>

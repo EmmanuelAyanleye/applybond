@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { loadConfig } from '../src/config.ts'
 import { migrate, openDb } from '../src/db/index.ts'
-import { noFiberNode } from '../src/fiber.ts'
+import { fakeFiber, noFiberNode } from '../src/fiber.ts'
 import { FIBER_STATUS_TIMEOUT_MS } from '../src/routes/health.ts'
 import { client, errorOf, SITE, startServer } from './helpers.ts'
 
@@ -23,8 +23,21 @@ describe('health', () => {
       ok: true,
       fiber: { connected: false, nodeId: null, network: 'testnet' },
       testnetPay: null,
+      devPay: false,
       version: expect.any(String),
     })
+  })
+
+  it('offers the local pay button only with the stand-in node on this machine', async () => {
+    const devPay = async (env: Record<string, string>, fiber = fakeFiber()) => {
+      const server = await startServer(env, fiber)
+      const body = await (await fetch(`${server.base}/api/health`)).json()
+      await server.close()
+      return body.devPay
+    }
+    expect(await devPay({})).toBe(true)
+    expect(await devPay({ HOST: '0.0.0.0', SECRET_KEY: 'a'.repeat(64) })).toBe(false)
+    expect(await devPay({}, noFiberNode)).toBe(false)
   })
 
   it('reports a Fiber node that is up', async () => {

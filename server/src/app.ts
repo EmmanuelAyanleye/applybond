@@ -1,12 +1,12 @@
 import express from 'express'
-import { isLocalHost, type Config } from './config.ts'
+import type { Config } from './config.ts'
 import type { Db } from './db/index.ts'
 import { requireCsrf } from './auth/csrf.ts'
 import { errorHandler, unknownRoute } from './errors.ts'
 import type { FiberClient, fakeFiber } from './fiber.ts'
 import { applicationRoutes } from './routes/applications.ts'
 import { authRoutes } from './routes/auth.ts'
-import { devRoutes } from './routes/dev.ts'
+import { devPayOn, devRoutes } from './routes/dev.ts'
 import { employerRoutes, logoUploadRoute } from './routes/employer.ts'
 import { healthRoutes } from './routes/health.ts'
 import { jobRoutes } from './routes/jobs.ts'
@@ -39,11 +39,7 @@ export function createApp(deps: Deps) {
   api.use('/jobs/:jobId/applications', uploadGate(deps.config.UPLOADS_AT_ONCE, deps.config.UPLOAD_READ_SECONDS), express.json({ limit: APPLY_BODY_LIMIT, strict: true }))
   api.use(express.json({ limit: BODY_LIMIT, strict: true }))
   api.use(healthRoutes(deps), authRoutes(deps), employerRoutes(deps), jobRoutes(deps), applicationRoutes(deps), testnetPayRoutes(deps), shortLinkRoutes(deps), statsRoutes(deps), notificationRoutes(deps))
-  // The pay button for local development: never in production, never with a real node, and only on a server
-  // that listens on this machine alone, so a demo left running in development mode can't be paid for free.
-  if (deps.config.NODE_ENV !== 'production' && 'pay' in deps.fiber && isLocalHost(deps.config.HOST)) {
-    api.use(devRoutes(deps as Deps & { fiber: ReturnType<typeof fakeFiber> }))
-  }
+  if (devPayOn(deps.config, deps.fiber)) api.use(devRoutes(deps as Deps & { fiber: ReturnType<typeof fakeFiber> }))
   api.use(unknownRoute)
 
   app.use('/api', api)
