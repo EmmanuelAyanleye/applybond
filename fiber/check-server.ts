@@ -4,7 +4,7 @@
 //
 //   node fiber/check-server.ts
 //
-// Same nodes as check-hold-invoice.ts (see fiber/README.md). Each run uses two 5 CKB stakes: one is refunded,
+// Same nodes as check-hold-invoice.ts (see the README, Fiber testnet nodes and checks). Each run uses two 5 CKB stakes: one is refunded,
 // one is settled as spam and stays with the board.
 import { client, startServer } from '../server/test/helpers.ts'
 import { decrypt } from '../server/src/secrets.ts'

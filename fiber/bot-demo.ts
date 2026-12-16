@@ -5,7 +5,7 @@
 //   node fiber/bot-demo.ts <job link or id> [how many]
 //
 //   API_URL    the ApplyBond site or API (default http://localhost:5173; a job link sets it too)
-//   BOT_RPC    the bot's Fiber node (default http://127.0.0.1:8237, the applicant node from fiber/README.md)
+//   BOT_RPC    the bot's Fiber node (default http://127.0.0.1:8237, the applicant node from the README)
 //   PARALLEL   payments in flight at once (default 3)
 //
 // It only uses the public API, like any applicant, so the server's apply limit applies to it too.

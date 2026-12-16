@@ -16,7 +16,7 @@ NODES=("board 8227 8228" "applicant 8237 8238")
 rpc() { curl -s -X POST -H 'Content-Type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$2\",\"params\":[${3:-}]}" "http://127.0.0.1:$1"; }
 
 setup() {
-  [ -x "$FIBER_DIR/bin/fnn" ] || { echo "Unpack the official fnn release into $FIBER_DIR/bin first (see fiber/README.md)." >&2; exit 1; }
+  [ -x "$FIBER_DIR/bin/fnn" ] || { echo "Unpack the official fnn release into $FIBER_DIR/bin first (see the README, Fiber testnet nodes and checks)." >&2; exit 1; }
   for spec in "${NODES[@]}"; do
     read -r name rpc_port p2p_port <<<"$spec"
     dir="$FIBER_DIR/$name"
