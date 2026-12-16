@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { loadConfig } from '../src/config.ts'
 import { migrate, openDb } from '../src/db/index.ts'
-import { fakeFiber, noFiberNode } from '../src/fiber.ts'
+import { fakeFiber, noFiberNode, type FiberClient } from '../src/fiber.ts'
 import { FIBER_STATUS_TIMEOUT_MS } from '../src/routes/health.ts'
 import { client, errorOf, SITE, startServer } from './helpers.ts'
 
@@ -29,7 +29,7 @@ describe('health', () => {
   })
 
   it('offers the local pay button only with the stand-in node on this machine', async () => {
-    const devPay = async (env: Record<string, string>, fiber = fakeFiber()) => {
+    const devPay = async (env: Record<string, string>, fiber: FiberClient = fakeFiber()) => {
       const server = await startServer(env, fiber)
       const body = await (await fetch(`${server.base}/api/health`)).json()
       await server.close()
