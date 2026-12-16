@@ -240,6 +240,17 @@ describe('the employer side', () => {
     expect(JSON.stringify(log)).not.toContain('Kofi')
   })
 
+  it('shows the spam reason to the applicant, and never in the public spam log', async () => {
+    const { c, job } = await employerWithJob()
+    const a = await paid(job.id)
+    const reason = 'The same letter went to every role, and the CV link is empty.'
+    await c.post(`/api/applications/${a.application.id}/decision`, { decision: 'spam', reason: `  ${reason} ` })
+    expect(await tracked(a)).toMatchObject({ status: 'spam', decisionReason: reason })
+    const publicLog = await (await fetch(`${s.base}/api/spam-log`)).text()
+    expect(publicLog).toContain(a.invoice.paymentHash)
+    expect(publicLog).not.toContain('same letter')
+  })
+
   it.each([
     ['decide twice', 'held-then-decided'],
     ['decide on an unpaid application', 'unpaid'],

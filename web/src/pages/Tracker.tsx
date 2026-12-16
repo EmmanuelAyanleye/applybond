@@ -141,7 +141,9 @@ function TrackerView({ applicationId, token }: { applicationId: string; token: s
 
           {app.decisionReason && (
             <blockquote className="rounded-lg border-l-2 border-line-brand bg-raised/60 p-5">
-              <span className="mono-label text-muted">Note from the employer</span>
+              <span className="mono-label text-muted">
+                {app.status === 'spam' ? 'Why the employer marked it as spam' : 'Note from the employer'}
+              </span>
               <p className="mt-2 text-body text-ink">{app.decisionReason}</p>
             </blockquote>
           )}

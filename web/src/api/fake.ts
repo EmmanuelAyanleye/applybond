@@ -743,6 +743,7 @@ export function createFakeApi(): ApiClient {
       if (!['accept', 'reject', 'spam'].includes(decision)) throw new ApiError('bad_request', 'Decide with accept, reject or spam.', 400)
       if (reason !== undefined && typeof reason !== 'string') throw new ApiError('bad_request', 'The note must be text.', 400)
       const now = Date.now()
+      a.decisionReason = reason?.trim() ? reason.trim().slice(0, 500) : null
       if (decision === 'spam') {
         a.status = 'spam'
         a.stake.state = 'settled'
@@ -760,7 +761,6 @@ export function createFakeApi(): ApiClient {
         })
       } else {
         refund(a, decision === 'accept' ? 'accepted' : 'rejected')
-        a.decisionReason = reason?.trim() ? reason.trim().slice(0, 500) : null
       }
       save()
       return publicApplication(a)
