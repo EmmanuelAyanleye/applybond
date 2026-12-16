@@ -576,6 +576,6 @@ ApplyBond never earns from stakes. Employers pay for plans and the widget; spam 
 
 ## Team
 
-- Emmanuel Ayanleye: idea, design and build
-- Kilani Ridwan Tobiloba (Mahrez): code review, testing on Fiber testnet, and the server
-- Daniel "Wiz" (Pelumi): product direction, testing and outreach
+- Emmanuel Ayanleye: design and build
+- Ridwan Tobiloba (Mahrez): code review, testing on Fiber testnet, and the server
+- Daniel Pelumi (Wiz): product lead and marketer
