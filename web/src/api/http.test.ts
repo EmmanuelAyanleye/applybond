@@ -151,19 +151,46 @@ describe('errors', () => {
     expect((await failure(api.listJobs())).code).toBe(code)
   })
 
-  it('reports a dropped connection as a network error', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))))
+  it('reports a dropped connection as a network error, after one more try', async () => {
+    const dropped = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')))
+    vi.stubGlobal('fetch', dropped)
     const api = await client()
     expect((await failure(api.listJobs())).code).toBe('network_error')
+    expect(dropped).toHaveBeenCalledTimes(2)
   })
 
-  it('times out after 15 seconds, even when the body stalls', async () => {
+  it('gives a stalled read two 10-second tries, even when the body stalls', async () => {
     vi.useFakeTimers()
     route = () => ({ hang: true })
     const api = await client()
     const pending = failure(api.listJobs())
-    await vi.advanceTimersByTimeAsync(15_000)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(calls).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(10_000)
     expect((await pending).code).toBe('timeout')
+    expect(calls).toHaveLength(2)
+  })
+
+  it('answers from the second try when the first read stalls', async () => {
+    vi.useFakeTimers()
+    let n = 0
+    route = () => (++n === 1 ? { hang: true } : json(200, { jobs: [] }))
+    const api = await client()
+    const pending = api.listJobs()
+    await vi.advanceTimersByTimeAsync(10_000)
+    await expect(pending).resolves.toEqual([])
+  })
+
+  it('never sends a write twice, and gives it 15 seconds', async () => {
+    vi.useFakeTimers()
+    route = (r) => (r.path === '/auth/csrf' ? csrfRoute() : { hang: true })
+    const api = await client()
+    const pending = failure(api.login({ email: 'a', password: 'b' }))
+    await vi.advanceTimersByTimeAsync(14_999)
+    expect(calls.filter((c) => c.path === '/auth/login')).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect((await pending).code).toBe('timeout')
+    expect(calls.filter((c) => c.path === '/auth/login')).toHaveLength(1)
   })
 })
 

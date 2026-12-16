@@ -4,6 +4,8 @@ import type { ApiClient } from './types'
 
 export const BASE = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '')
 const TIMEOUT_MS = 15_000
+// Reads give up sooner and try once more: on a bad connection a fresh attempt is often quicker than waiting.
+const READ_TIMEOUT_MS = 10_000
 
 type Method = 'GET' | 'POST' | 'PATCH'
 type Options = { body?: unknown; headers?: Record<string, string> }
@@ -30,7 +32,7 @@ function csrf(): Promise<string> {
 // The timeout covers the whole exchange, body included.
 async function send(method: Method, path: string, options: Options = {}): Promise<Raw> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), method === 'GET' ? READ_TIMEOUT_MS : TIMEOUT_MS)
   const headers: Record<string, string> = { Accept: 'application/json', ...options.headers }
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
 
@@ -80,12 +82,22 @@ function toError(raw: Raw): ApiError {
   return new ApiError(raw.status >= 500 ? 'server_error' : (byStatus[raw.status] ?? 'bad_request'), '', raw.status)
 }
 
+// A read that times out or loses its connection is sent once more. Writes never are, since they may have gone through.
+async function sendRead(path: string, options: Options): Promise<Raw> {
+  try {
+    return await send('GET', path, options)
+  } catch (err) {
+    if (err instanceof ApiError && (err.code === 'timeout' || err.code === 'network_error')) return send('GET', path, options)
+    throw err
+  }
+}
+
 // Mutating requests carry a CSRF token. If the server rotated it, fetch a new one and retry once.
 async function request<T>(method: Method, path: string, options: Options = {}, retried = false): Promise<T> {
   const headers = { ...options.headers }
   if (method !== 'GET') headers['X-CSRF-Token'] = await csrf()
 
-  const raw = await send(method, path, { ...options, headers })
+  const raw = method === 'GET' ? await sendRead(path, { ...options, headers }) : await send(method, path, { ...options, headers })
   if (raw.ok) return parse<T>(raw) as T
 
   const error = toError(raw)

@@ -38,6 +38,9 @@ export type Job = {
   termsLocked: boolean
   // Only in the employer's own list: paid applications since they last opened notifications or this job's review page.
   newApplications?: number
+  // Only in the employer's own list: stakes still waiting on a decision, and the soonest deadline among them.
+  waiting?: number
+  nextDeadline?: string | null
   createdAt: string
   // The posting employer's logo, or null to show their initials. The real API returns a cacheable URL, not inline data.
   logoUrl: string | null

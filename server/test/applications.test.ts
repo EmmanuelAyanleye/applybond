@@ -218,6 +218,22 @@ describe('the employer side', () => {
     expect((await tracked(a)).status).toBe('held')
   })
 
+  it("counts the stakes waiting in the employer's job list, with the soonest deadline, and only there", async () => {
+    const { c, job } = await employerWithJob()
+    const mine = async () => ((await (await c.get('/api/employer/jobs')).json()) as { jobs: { id: string; waiting: number; nextDeadline: string | null }[] }).jobs.find((j) => j.id === job.id)!
+    expect(await mine()).toMatchObject({ waiting: 0, nextDeadline: null })
+    await apply(job.id)
+    const first = await paid(job.id)
+    await paid(job.id)
+    const listed = await mine()
+    expect(listed.waiting).toBe(2)
+    expect(listed.nextDeadline).toBe((await tracked(first)).reviewDeadline)
+    await c.post(`/api/applications/${first.application.id}/decision`, { decision: 'reject' })
+    expect((await mine()).waiting).toBe(1)
+    const open = ((await (await fetch(`${s.base}/api/jobs`)).json()) as { jobs: object[] }).jobs
+    expect(open.every((x) => !('waiting' in x) && !('nextDeadline' in x))).toBe(true)
+  })
+
   it('accepting and rejecting return the stake, with the note shown to the applicant', async () => {
     const { c, job } = await employerWithJob()
     for (const [decision, status] of [['accept', 'accepted'], ['reject', 'rejected']] as const) {

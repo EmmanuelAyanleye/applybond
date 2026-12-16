@@ -49,7 +49,7 @@ export function JobBoard() {
     setSearch(q)
   }
   const listTop = useRef<HTMLDivElement>(null)
-  const { data: jobs, error, loading, reload } = useQuery(() => api.listJobs(), [])
+  const { data: jobs, error, loading, reload } = useQuery(() => api.listJobs(), [], { cache: 'jobs' })
 
   // When the results change while scrolled down, bring the filters and the top of the list back under the header.
   // Typing jumps instantly so the search box doesn't move under the user's fingers; clicks glide.
@@ -180,7 +180,7 @@ export function JobBoard() {
                 </span>
               )}
             </button>
-            {!loading && !error && jobs && (
+            {!loading && jobs && (
               <p className="mono-label text-muted lg:order-first" aria-live="polite">
                 {visible.length} of {jobs.length} roles
               </p>
@@ -196,7 +196,7 @@ export function JobBoard() {
             </div>
           )}
 
-          {error !== undefined && !loading && (
+          {error !== undefined && !loading && !jobs && (
             <div role="alert" className="flex flex-col items-start gap-4 rounded-lg border border-spam-ink/40 bg-spam/40 p-6">
               <p className="text-body text-ink">{errorMessage(error)}</p>
               <Button variant="secondary" onClick={reload}>
@@ -205,7 +205,17 @@ export function JobBoard() {
             </div>
           )}
 
-          {!loading && !error && visible.length > 0 && (
+          {/* A failed refresh keeps the roles from the last visit on screen. */}
+          {error !== undefined && jobs && (
+            <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line-strong bg-raised/60 px-4 py-3">
+              <p className="text-small text-muted">Couldn't refresh, so these are the roles from your last visit.</p>
+              <Button variant="secondary" onClick={reload}>
+                Try again
+              </Button>
+            </div>
+          )}
+
+          {!loading && jobs && visible.length > 0 && (
             <div className="grid gap-4 xl:grid-cols-2">
               {visible.map((job) => (
                 <JobCard key={job.id} job={job} now={now} />
@@ -213,7 +223,7 @@ export function JobBoard() {
             </div>
           )}
 
-          {!loading && !error && jobs && visible.length === 0 && (
+          {!loading && jobs && visible.length === 0 && (
             <div className="flex flex-col items-start gap-4 rounded-lg border border-dashed border-line-strong p-10">
               <span className="mono-label text-muted">0 results</span>
               <p className="font-display text-h2 font-medium">

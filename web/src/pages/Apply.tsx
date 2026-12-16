@@ -30,7 +30,7 @@ const empty: ApplyInput = { name: '', email: '', telegram: '', cvUrl: '', note: 
 
 export function Apply() {
   const { jobId = '' } = useParams()
-  const { data: job, error, loading } = useQuery(() => api.getJob(jobId), [jobId])
+  const { data: job, error, loading } = useQuery(() => api.getJob(jobId), [jobId], { cache: 'job' })
   const [step, setStep] = useState<Step>('details')
   const [result, setResult] = useState<ApplyResult | null>(null)
   const [held, setHeld] = useState<Application | null>(null)

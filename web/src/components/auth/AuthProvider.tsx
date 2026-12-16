@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api } from '../../api'
 import { AuthContext, type AuthState } from '../../api/auth'
+import { clearCached } from '../../api/cache'
 import { SESSION_ENDED } from '../../api/session'
 import type { Employer } from '../../api/types'
 
@@ -25,7 +26,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    const ended = () => setEmployer(null)
+    const ended = () => {
+      clearCached()
+      setEmployer(null)
+    }
     window.addEventListener(SESSION_ENDED, ended)
     return () => window.removeEventListener(SESSION_ENDED, ended)
   }, [])
@@ -37,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Signed out here straight away, so no page treats the user as logged in while the server catches up.
   const logout = useCallback(async () => {
+    clearCached()
     setEmployer(null)
     try {
       await api.logout()

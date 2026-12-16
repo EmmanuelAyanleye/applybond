@@ -119,10 +119,26 @@ export function jobsOf(db: Db, ownerId: string) {
         .all(ownerId) as { job_id: string; n: number }[]
     ).map((r) => [r.job_id, r.n]),
   )
-  return (db.prepare(`${SELECT} WHERE j.owner_id = ? ORDER BY j.created_at DESC`).all(ownerId) as JobRow[]).map((row) => ({
-    ...publicJob(row),
-    newApplications: fresh.get(row.id) ?? 0,
-  }))
+  // The soonest review deadline per job, so the dashboard can sort by urgency without loading every application.
+  const due = new Map(
+    (
+      db
+        .prepare(
+          `SELECT a.job_id, min(a.review_deadline) AS at FROM applications a JOIN jobs j ON j.id = a.job_id
+           WHERE j.owner_id = ? AND a.stake_state = 'held' GROUP BY a.job_id`,
+        )
+        .all(ownerId) as { job_id: string; at: number | null }[]
+    ).map((r) => [r.job_id, r.at]),
+  )
+  return (db.prepare(`${SELECT} WHERE j.owner_id = ? ORDER BY j.created_at DESC`).all(ownerId) as JobRow[]).map((row) => {
+    const next = due.get(row.id)
+    return {
+      ...publicJob(row),
+      newApplications: fresh.get(row.id) ?? 0,
+      waiting: row.held,
+      nextDeadline: next ? new Date(next).toISOString() : null,
+    }
+  })
 }
 
 export function jobRow(db: Db, id: string) {
