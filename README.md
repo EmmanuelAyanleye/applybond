@@ -130,8 +130,10 @@ Now each stake is a real hold invoice. Paying, refunding and settling happen on 
 ### Tests
 
 ```bash
-cd server && npm test && npm run check && npm run lint
-cd web && npm test && npm run lint && npm run build
+cd server
+npm test && npm run check && npm run lint
+cd ../web
+npm test && npm run lint && npm run build
 ```
 
 The server tests (291) start a real server on a free port with an in-memory database. They cover every way a stake can end, and failures such as a Fiber node that is down or slow, spam and a withdrawal arriving together, 20 withdrawals of the same stake at once, a stake paid just as the job closes, and missing CSRF tokens. The web tests (40) cover the API client and the demo backend.
@@ -140,7 +142,8 @@ The server tests (291) start a real server on a free port with an in-memory data
 
 | What you see | Why | Fix |
 | --- | --- | --- |
-| "This site is not allowed to call the ApplyBond API" | The site isn't on port 5173. Vite moves to 5174 when 5173 is taken. | Set `WEB_ORIGIN` in `server/.env` to the address Vite prints, and restart the server |
+| Vite says "Port 5173 is already in use" | Another program is using 5173 | Stop it, or run `npm run dev -- --port 5174` and set `WEB_ORIGIN=http://localhost:5174` in `server/.env` |
+| "This site is not allowed to call the ApplyBond API" | The site's address doesn't match `WEB_ORIGIN` | Set `WEB_ORIGIN` in `server/.env` to the address Vite prints, and restart the server |
 | The server stops at start-up with a list of settings | A value in `.env` is wrong. The list says which | Fix that setting. `.env.example` explains each one |
 | npm warns about the engine, or the server won't start | Node is older than 24 | Install Node 24 |
 | Fiber shows as "not connected" in option 3 | The node isn't running, or `FIBER_RPC_URL` points elsewhere | `fiber/testnet-nodes.sh status` |
