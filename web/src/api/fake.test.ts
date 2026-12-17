@@ -75,13 +75,15 @@ describe('demo backend', () => {
     check('reject refunds with trimmed reason', acc.status === 'rejected' && acc.stake.state === 'refunded' && acc.decisionReason === 'Needs more React')
     await expectError('decide twice', () => api.decide(held[0].id, 'accept'), 'invalid_state')
     const logBefore = (await api.spamLog()).total
-    const sp = await api.decide(held[1].id, 'spam')
+    const sp = await api.decide(held[1].id, 'spam', ' Same letter sent to every role ')
     check('spam settles', sp.status === 'spam' && sp.stake.state === 'settled')
+    check('spam keeps its reason for the applicant', sp.decisionReason === 'Same letter sent to every role')
     const after = await api.spamLog()
     check('spam log grows', after.total === logBefore + 1, `${after.total} vs ${logBefore}`)
     const newest = after.entries[0]
     check('new spam entry first, waiting to forward', newest.paymentHash === sp.stake.paymentHash && newest.forwardTxHash === null)
     check('spam entry has no applicant details', !JSON.stringify(after).includes(sp.name) && !('applicationId' in newest))
+    check('spam log leaves out the reason', !JSON.stringify(after).includes('Same letter'))
     check('first page is 20', after.entries.length === 20 && after.page === 1 && after.pages === Math.ceil(after.total / 20))
     const page2 = await api.spamLog({ page: 2 })
     check('pages do not overlap', page2.page === 2 && !page2.entries.some((e) => after.entries.some((x) => x.id === e.id)))

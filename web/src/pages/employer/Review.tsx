@@ -97,6 +97,7 @@ function ReviewJob({ jobId }: { jobId: string }) {
 
   async function decide() {
     if (!deciding) return
+    if (deciding.decision === 'spam' && !note.trim()) return setFailure('Say why this is spam, so the applicant knows.')
     if (deciding.decision === 'spam' && !sure) return setFailure('Tick the box to confirm this is spam.')
     setBusy(true)
     setFailure(null)
@@ -271,6 +272,23 @@ function ReviewJob({ jobId }: { jobId: string }) {
                   The {formatMoney(deciding.app.stake)} stake goes to the charity address instead of back to{' '}
                   {deciding.app.name}. It's listed in the public spam log, and it can't be undone.
                 </p>
+                <label className="flex flex-col gap-1.5 text-small">
+                  <span className="font-semibold text-ink">
+                    Why is this spam? <span className="text-muted">(required)</span>
+                  </span>
+                  <textarea
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    maxLength={MAX_NOTE}
+                    rows={3}
+                    required
+                    placeholder="The same letter was sent to every role, and the CV link goes nowhere."
+                    className="w-full rounded-md border border-line bg-surface/80 px-3 py-2 text-body text-ink placeholder:text-muted/70 focus:border-line-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
+                  />
+                  <span className="text-caption text-muted">
+                    Shown to the applicant on their tracking page, never in the public spam log. {note.length} / {MAX_NOTE}
+                  </span>
+                </label>
                 <label className="flex cursor-pointer items-start gap-3 rounded-md border border-spam-ink/40 bg-spam/30 p-3 text-small text-ink">
                   <input
                     type="checkbox"

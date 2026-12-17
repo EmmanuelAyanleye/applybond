@@ -135,7 +135,7 @@ Applying creates the application as `awaiting_stake` and a Fiber hold invoice fo
 | `GET /jobs/:jobId/applications?status=` | owner | | `{ applications }`, paid ones only, newest first |
 | `POST /applications/:id/decision` | owner | `{ decision, reason? }` | `{ application }` |
 
-`decision` is `accept`, `reject` or `spam`. Anything else is `400`. `reason` is optional, up to 500 characters, and shown to the applicant, for spam too. Deciding is allowed only while the stake is `held`. A spam decision can't be undone: the stake has gone to the charity address. If the answer to a spam decision is lost, deciding again (or the server's watcher) finds the stake already settled and records it.
+`decision` is `accept`, `reject` or `spam`. Anything else is `400`. `reason` is optional, up to 500 characters, and shown to the applicant, for spam too. The website asks for one before marking spam. It is never part of the public spam log. Deciding is allowed only while the stake is `held`. A spam decision can't be undone: the stake has gone to the charity address. If the answer to a spam decision is lost, deciding again (or the server's watcher) finds the stake already settled and records it.
 
 ### Notifications
 
