@@ -1,6 +1,6 @@
 # ApplyBond API server
 
-The backend behind the web app. It follows the contract in `docs/API.md`, which arrives on `main` with the frontend PRs.
+The backend behind the web app. It follows the contract in `docs/API.md`.
 
 Node 24 runs the TypeScript directly, so there's no build step. `npm run check` type-checks it.
 

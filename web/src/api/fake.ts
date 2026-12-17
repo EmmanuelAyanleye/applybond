@@ -687,6 +687,11 @@ export function createFakeApi(): ApiClient {
       fakeControls.simulatePayment(applicationId)
     },
 
+    async devPay(applicationId) {
+      await wait()
+      fakeControls.simulatePayment(applicationId)
+    },
+
     async createShortLink(applicationId, token) {
       await wait()
       trackedApplication(applicationId, token)
