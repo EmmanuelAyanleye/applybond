@@ -14,7 +14,7 @@ import { NotFound } from './NotFound'
 export function JobPage() {
   const { jobId = '' } = useParams()
   const [now] = useState(() => Date.now())
-  const { data: job, error, loading, reload } = useQuery(() => api.getJob(jobId), [jobId])
+  const { data: job, error, loading, reload } = useQuery(() => api.getJob(jobId), [jobId], { cache: 'job' })
 
   if (error instanceof ApiError && error.code === 'not_found') return <NotFound />
 

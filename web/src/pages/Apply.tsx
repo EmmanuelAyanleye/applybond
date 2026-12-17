@@ -30,7 +30,9 @@ const empty: ApplyInput = { name: '', email: '', telegram: '', cvUrl: '', note: 
 
 export function Apply() {
   const { jobId = '' } = useParams()
-  const { data: job, error, loading } = useQuery(() => api.getJob(jobId), [jobId])
+  const { data: job, error, loading, refreshing, reload } = useQuery(() => api.getJob(jobId), [jobId], { cache: 'job' })
+  // The saved copy shows fast, but Continue waits for the server's current terms.
+  const termsConfirmed = !refreshing && error === undefined
   const [step, setStep] = useState<Step>('details')
   const [result, setResult] = useState<ApplyResult | null>(null)
   const [held, setHeld] = useState<Application | null>(null)
@@ -56,6 +58,11 @@ export function Apply() {
       {error !== undefined && !loading && (
         <div role="alert" className="rounded-lg border border-spam-ink/40 bg-spam/40 p-6 text-body text-ink">
           {errorMessage(error)}
+          {job && (
+            <Button variant="secondary" size="sm" className="mt-4" onClick={reload}>
+              Try again
+            </Button>
+          )}
         </div>
       )}
 
@@ -76,6 +83,8 @@ export function Apply() {
             {step === 'details' && (
               <DetailsForm
                 job={job}
+                termsConfirmed={termsConfirmed}
+                onTermsChanged={reload}
                 onApplied={(r) => {
                   setResult(r)
                   saveApplication({
@@ -96,7 +105,7 @@ export function Apply() {
               <section aria-labelledby="stake-heading" className="flex flex-col gap-6">
                 <header className="flex flex-col gap-2">
                   <h1 id="stake-heading" className="font-display text-h1 font-bold">
-                    Lock your {formatMoney(job.stake)} stake
+                    Lock your {formatMoney(result.application.stake)} stake
                   </h1>
                   <p className="text-body text-muted">
                     Your application is saved. It reaches {job.company} as soon as the stake is held.
@@ -106,7 +115,7 @@ export function Apply() {
                   invoice={result.invoice}
                   applicationId={result.application.id}
                   token={result.trackingToken}
-                  stake={job.stake}
+                  stake={result.application.stake}
                   onHeld={onHeld}
                   onRestart={() => {
                     setResult(null)
@@ -151,11 +160,24 @@ function Stepper({ current }: { current: Step }) {
   )
 }
 
-function DetailsForm({ job, onApplied }: { job: Job; onApplied: (r: ApplyResult) => void }) {
+function DetailsForm({
+  job,
+  termsConfirmed,
+  onTermsChanged,
+  onApplied,
+}: {
+  job: Job
+  termsConfirmed: boolean
+  onTermsChanged: () => void
+  onApplied: (r: ApplyResult) => void
+}) {
   const [values, setValues] = useState<ApplyInput>(empty)
   const [cvFile, setCvFile] = useState<(CvUpload & { size: number }) | null>(null)
   const [touched, setTouched] = useState<Partial<Record<keyof ApplyInput, boolean>>>({})
-  const [agreed, setAgreed] = useState(false)
+  // A tick only counts for the terms it was given on.
+  const terms = `${job.stake.amount} ${job.stake.currency} ${job.reviewWindowHours}h`
+  const [agreedTo, setAgreedTo] = useState<string | null>(null)
+  const agreed = agreedTo === terms
   const [submitted, setSubmitted] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -180,20 +202,27 @@ function DetailsForm({ job, onApplied }: { job: Job; onApplied: (r: ApplyResult)
       )
       return
     }
-    if (submitting) return
+    if (submitting || !termsConfirmed) return
     setSubmitting(true)
     setFailure(null)
     try {
-      onApplied(
-        await api.apply(job.id, {
-          name: values.name.trim(),
-          email: values.email.trim(),
-          telegram: values.telegram.trim(),
-          cvUrl: values.cvUrl.trim(),
-          note: values.note.trim(),
-          cvFile: cvFile ? { name: cvFile.name, type: cvFile.type, data: cvFile.data } : null,
-        }),
-      )
+      const r = await api.apply(job.id, {
+        name: values.name.trim(),
+        email: values.email.trim(),
+        telegram: values.telegram.trim(),
+        cvUrl: values.cvUrl.trim(),
+        note: values.note.trim(),
+        cvFile: cvFile ? { name: cvFile.name, type: cvFile.type, data: cvFile.data } : null,
+      })
+      // The stake changed after the last check. Nothing is paid yet, so ask again on the new terms.
+      if (r.application.stake.amount !== job.stake.amount || r.application.stake.currency !== job.stake.currency) {
+        setFailure(`The employer changed the stake to ${formatMoney(r.application.stake)}. Check the new terms and tick the box again.`)
+        setAgreedTo(null)
+        setSubmitting(false)
+        onTermsChanged()
+        return
+      }
+      onApplied(r)
     } catch (err) {
       setFailure(errorMessage(err))
       setSubmitting(false)
@@ -268,7 +297,7 @@ function DetailsForm({ job, onApplied }: { job: Job; onApplied: (r: ApplyResult)
         <input
           type="checkbox"
           checked={agreed}
-          onChange={(e) => setAgreed(e.target.checked)}
+          onChange={(e) => setAgreedTo(e.target.checked ? terms : null)}
           className="mt-0.5 size-4 shrink-0 accent-[var(--color-bg-brand)]"
         />
         <span className="text-small text-ink">
@@ -287,9 +316,16 @@ function DetailsForm({ job, onApplied }: { job: Job; onApplied: (r: ApplyResult)
         </p>
       )}
 
-      <Button type="submit" size="lg" loading={submitting} className="self-start">
-        Continue to stake
-      </Button>
+      <div className="flex flex-col items-start gap-2">
+        <Button type="submit" size="lg" loading={submitting} disabled={!termsConfirmed} className="self-start">
+          Continue to stake
+        </Button>
+        {!termsConfirmed && (
+          <p className="text-caption text-muted" aria-live="polite">
+            Continue unlocks once the server confirms the current stake terms.
+          </p>
+        )}
+      </div>
     </form>
   )
 }

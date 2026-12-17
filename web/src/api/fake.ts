@@ -544,10 +544,16 @@ export function createFakeApi(): ApiClient {
       const me = currentEmployer()
       return db()
         .jobs.filter((j) => j.ownerId === me.id)
-        .map((j) => ({
-          ...publicJob(j),
-          newApplications: db().applications.filter((a) => a.jobId === j.id && isNew(a, me)).length,
-        }))
+        .map((j) => {
+          const held = db().applications.filter((a) => a.jobId === j.id && a.stake.state === 'held')
+          const deadlines = held.map((a) => a.reviewDeadline).filter((d): d is string => !!d).sort()
+          return {
+            ...publicJob(j),
+            newApplications: db().applications.filter((a) => a.jobId === j.id && isNew(a, me)).length,
+            waiting: held.length,
+            nextDeadline: deadlines[0] ?? null,
+          }
+        })
     },
 
     async createJob(input) {

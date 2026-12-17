@@ -89,7 +89,7 @@ export function SpamLog({
 
   const query: SpamLogQuery = { jobId: jobId || undefined, since, status, hash: hash || undefined, limit: PAGE, page: asked }
   const key = JSON.stringify(query)
-  const { data: first, error, loading, reload } = useQuery(() => api.spamLog(query), [key])
+  const { data: first, error, loading, reload } = useQuery(() => api.spamLog(query), [key], { cache: 'spam-log' })
   const seen = useRef(refreshedAt)
   useEffect(() => {
     if (!refreshedAt || seen.current === refreshedAt) return

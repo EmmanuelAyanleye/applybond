@@ -149,7 +149,7 @@ A notification = `{ applicationId, jobId, jobTitle, name, status, stake, paidAt,
 - There's one for each application whose stake is held: someone applied and paid. An unpaid invoice never notifies anyone.
 - `status` is the application's current status, so the list can say what became of it.
 - It's `unread` if it was paid after the employer last opened the list or that job's review page, whichever was later.
-- `GET /employer/jobs` gives each job `newApplications`, counted by the same rule. The public job list doesn't have it.
+- `GET /employer/jobs` gives each job `newApplications`, counted by the same rule, plus `waiting` (stakes still held, waiting on a decision) and `nextDeadline` (the soonest of their review deadlines, or `null`). The public job list has none of these.
 
 ### Transparency
 

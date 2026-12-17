@@ -18,11 +18,13 @@ import { useNow } from '../../lib/useNow'
 type Row = Job & { waiting: number; nextDeadline: string | null }
 
 // Each job with the stakes still waiting on a decision, so the most urgent work shows first.
+// The job list carries those counts. An older server without them is asked job by job.
 async function loadDashboard(): Promise<Row[]> {
   const jobs = await api.myJobs()
   return Promise.all(
     jobs.map(async (job) => {
       if (job.status !== 'open') return { ...job, waiting: 0, nextDeadline: null }
+      if (job.waiting !== undefined) return { ...job, waiting: job.waiting, nextDeadline: job.nextDeadline ?? null }
       const held = await api.listApplications(job.id, 'held')
       const deadlines = held.map((a) => a.reviewDeadline).filter((d): d is string => !!d).sort()
       return { ...job, waiting: held.length, nextDeadline: deadlines[0] ?? null }
@@ -34,7 +36,7 @@ export function Dashboard() {
   const { employer } = useAuth()
   const location = useLocation()
   const landed = (location.state as { notice?: { id: string; title: string } } | null)?.notice
-  const { data: rows, error, loading, reload } = useQuery(loadDashboard, [employer?.id])
+  const { data: rows, error, loading, reload } = useQuery(loadDashboard, [employer?.id], { cache: employer ? 'dashboard' : undefined })
 
   // The "new" badges follow the bell: new arrivals show here too, and opening the bell or a review page clears them.
   useEffect(() => {
