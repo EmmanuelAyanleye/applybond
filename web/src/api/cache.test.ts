@@ -41,6 +41,18 @@ describe('page cache', () => {
     expect(readCached('bad')).toBeUndefined()
   })
 
+  it('keeps only the newest 20 entries, counting a re-read as new', () => {
+    for (let i = 0; i < 20; i++) writeCached(`job:${i}`, { i })
+    writeCached('job:0', { i: 0 })
+    writeCached('job:20', { i: 20 })
+    expect(readCached('job:1')).toBeUndefined()
+    expect(readCached('job:0')).toEqual({ i: 0 })
+    expect(readCached('job:20')).toEqual({ i: 20 })
+    expect([...store.keys()].filter((k) => k.startsWith('applybond:cache:v1:') && !k.endsWith('@order'))).toHaveLength(20)
+    clearCached()
+    expect([...store.keys()]).toEqual([])
+  })
+
   it('keeps working when storage is blocked', () => {
     vi.stubGlobal('localStorage', {
       getItem: () => {
