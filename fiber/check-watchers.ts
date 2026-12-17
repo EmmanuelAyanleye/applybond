@@ -6,7 +6,7 @@
 //
 //   cd server && node ../fiber/check-watchers.ts
 //
-// Same nodes as check-hold-invoice.ts (see fiber/README.md), plus the forwarder wallet funded from the faucet.
+// Same nodes as check-hold-invoice.ts (see the README, Fiber testnet nodes and checks), plus the forwarder wallet funded from the faucet.
 // The spam stake is 61 CKB, the smallest amount CKB can send to a plain address; it ends up with the charity.
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'

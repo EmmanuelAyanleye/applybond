@@ -5,7 +5,7 @@
 //
 //   node fiber/check-hold-invoice.ts
 //
-// BOARD_RPC is the node that plays ApplyBond, PAYER_RPC an applicant's node. Defaults match fiber/README.md:
+// BOARD_RPC is the node that plays ApplyBond, PAYER_RPC an applicant's node. Defaults match the README (Fiber testnet nodes and checks):
 // two official fnn v0.10.1 nodes on CKB testnet, with a channel from the applicant to the board.
 import { createHash, randomBytes } from 'node:crypto'
 
